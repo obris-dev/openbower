@@ -84,7 +84,8 @@ export function CellEditor({
     if (settledRef.current || busyRef.current || !actions) return false;
     if (draft.trim() === current.trim()) return true;
     busyRef.current = true;
-    const outcome = await actions.write(rowId, columnKey, draft);
+    // A blank draft goes as the clear it is, never as its whitespace.
+    const outcome = await actions.write(rowId, columnKey, draft.trim() === "" ? "" : draft);
     busyRef.current = false;
     return outcome.ok;
   }

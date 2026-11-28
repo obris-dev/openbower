@@ -51,7 +51,9 @@ export function useCellClipboard(): {
         return null;
       }
     }
-    if (value === null || value === "") {
+    // Whitespace alone is nothing to paste: written, it would clear the
+    // cell, and a clear is its own gesture.
+    if (value === null || value.trim() === "") {
       toast.error(NOTHING_TO_PASTE);
       return null;
     }
