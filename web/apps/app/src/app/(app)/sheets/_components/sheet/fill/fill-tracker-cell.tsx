@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn, Skeleton } from "@bower/ui";
 import { fetchAgentCatalog, type AiColumn, type ColumnFillSummary } from "@bower/api";
@@ -43,22 +43,30 @@ export function FillTrackerCell({
   rowCount: number;
 }) {
   const cardId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
   // Where the card opens: the button's rectangle while it is hovered,
   // focused or tapped, else null. The card renders in a portal at fixed
   // coordinates, because the grid clips what overflows it and a short
   // sheet would cut the card off.
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const open = anchor !== null;
   useEffect(() => {
-    if (anchor === null) return;
-    // The coordinates are a snapshot: any scroll or resize closes it.
-    const close = () => setAnchor(null);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
+    if (!open) return;
+    // The coordinates follow the button: a scroll or resize re-measures
+    // rather than closing, since focusing an off-screen column's button
+    // scrolls the grid to it the moment the card opens.
+    const follow = () => {
+      if (buttonRef.current) setAnchor(buttonRef.current.getBoundingClientRect());
     };
-  }, [anchor]);
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+  }, [open]);
+  const run = summary === undefined ? null : currentRunFor(summary, runs);
+  const quiet = useQuietWarning(run);
   if (summary === undefined) {
     return (
       <div className="flex h-5 items-center px-1">
@@ -74,8 +82,10 @@ export function FillTrackerCell({
       </div>
     );
   }
-  const run = currentRunFor(summary, runs);
   const line = trackerLine(summary, run, rowCount);
+  // Tier 1: the server wrote the failed run's copy; render it verbatim.
+  // The no-error fallback stays plain.
+  const failure = line.failed ? (summary.last_error?.message ?? "The fill failed.") : null;
   const working = line.inProgress > 0;
   const show = (target: HTMLElement) => setAnchor(target.getBoundingClientRect());
   const hide = () => setAnchor(null);
@@ -96,18 +106,15 @@ export function FillTrackerCell({
                 {text}
               </p>
             ))}
-            {line.failed && (
-              // Tier 1: the server wrote the failed run's copy; render it
-              // verbatim. The no-error fallback stays plain.
-              <p className="text-danger">{summary.last_error?.message ?? "The fill failed."}</p>
-            )}
-            {run !== null && <QuietWorker run={run} />}
+            {failure && <p className="text-danger">{failure}</p>}
+            {quiet && <p className="text-warning">{quiet}</p>}
           </div>,
           document.body,
         );
   return (
     <>
       <button
+        ref={buttonRef}
         type="button"
         aria-label={`${column.label} column progress`}
         aria-describedby={cardId}
@@ -137,7 +144,7 @@ export function FillTrackerCell({
         {/* The card's facts for a screen reader, always present (the
             visible card mounts only while open). */}
         <span id={cardId} className="sr-only">
-          {[...line.lines, ...(line.failed ? [summary.last_error?.message ?? "The fill failed."] : [])].join(". ")}
+          {[...line.lines, ...(failure ? [failure] : []), ...(quiet ? [quiet] : [])].join(". ")}
         </span>
       </button>
       {card}
@@ -145,14 +152,17 @@ export function FillTrackerCell({
   );
 }
 
-/** A live fill's staleness line, when its worker has gone quiet
- * (fill-staleness owns the judgment and the copy; a stale heartbeat is
- * degraded REPORTING, never failure). The not-started warning composes
- * the deployment's support_followup fragment, fetched only once that
- * warning is due. */
-function QuietWorker({ run }: { run: LiveRun }) {
+/** A live fill's staleness line, when its worker has gone quiet, else
+ * null (fill-staleness owns the judgment and the copy; a stale heartbeat
+ * is degraded REPORTING, never failure). A hook, not a component, so the
+ * card and the screen reader's description read the same line. The
+ * not-started warning composes the deployment's support_followup
+ * fragment, fetched only once that warning is due. */
+function useQuietWarning(run: LiveRun | null): string | null {
   const [now, setNow] = useState(0);
   useEffect(() => {
+    // Only a live fill has a worker to go quiet.
+    if (run === null) return;
     const refresh = () => setNow(Date.now());
     const seed = setTimeout(refresh, 0);
     const timer = setInterval(refresh, STALENESS_TICK_MS);
@@ -163,7 +173,7 @@ function QuietWorker({ run }: { run: LiveRun }) {
   }, [run]);
 
   const [supportFollowup, setSupportFollowup] = useState<string | null>(null);
-  const needsFollowup = run.status === "pending" && staleWarning(run, now) !== null;
+  const needsFollowup = run !== null && run.status === "pending" && staleWarning(run, now) !== null;
   useEffect(() => {
     if (!needsFollowup || supportFollowup !== null) return;
     let superseded = false;
@@ -177,6 +187,6 @@ function QuietWorker({ run }: { run: LiveRun }) {
     };
   }, [needsFollowup, supportFollowup]);
 
-  const warning = staleWarning(run, now, supportFollowup ?? undefined);
-  return warning ? <p className="text-warning">{warning}</p> : null;
+  if (run === null) return null;
+  return staleWarning(run, now, supportFollowup ?? undefined);
 }
