@@ -17,7 +17,8 @@ import { useCellEditing } from "./cell-editing";
  * cell keeps what it had. An editor that is unmounted without a word
  * (its row scrolled out of the virtual window) settles itself: React
  * delivers no blur to an unmounting input, so the draft is committed
- * from the cleanup. Every close names this cell, so a close that
+ * from the cleanup, unless it is blank (a clear takes a gesture: Enter,
+ * Tab or clicking away). Every close names this cell, so a close that
  * arrives late (a write answering after another cell opened) leaves
  * that cell's editor alone. */
 export function CellEditor({
@@ -69,8 +70,10 @@ export function CellEditor({
         pendingSettleRef.current = null;
         if (settledRef.current) return;
         settledRef.current = true;
+        // Never a clear: the person made no gesture (the row scrolled
+        // away), and emptying a cell is one.
         const value = draftRef.current.trim();
-        if (value !== current.trim() && actions) void actions.write(rowId, columnKey, draftRef.current);
+        if (value !== "" && value !== current.trim() && actions) void actions.write(rowId, columnKey, draftRef.current);
         editing?.done({ rowId, columnKey });
       }, 0);
     };
