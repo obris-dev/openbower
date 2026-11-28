@@ -2,7 +2,7 @@
 // loop; cell states ride the rows themselves), the surfaces that
 // render fill progress (the per-column tracker cell, the footer's
 // passive glance, the per-cell diagnosis), and the pure modules they
-// derive from (eta, pace, staleness, scope, tracker, glance).
+// derive from (scope, start, staleness, tracker, glance, live status).
 // Everything the family needs from itself it imports by file; this
 // index is what the REST of the sheet may reach for.
 export {

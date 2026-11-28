@@ -219,13 +219,14 @@ export function Sheet({
     if ((anyLive && progressed) || (prev !== null && prev.live && !anyLive)) void refreshLoaded();
   }, [runsSignature, anyLive, refreshLoaded]);
 
-  // Pending cells no fill reports (an autofill on arrived rows, a
-  // webhook waiting for its window) re-read on their own schedule,
-  // backing off while the pending set holds still and restarting when
-  // it moves; a live fill's poll already re-reads, so this stands down
-  // while one runs. Stops when nothing reads pending. Each re-read
-  // also takes the column summaries (one idle read of the fills page),
-  // so a header's "filling" count moves with the cells it counts.
+  // Pending cells the fills poll does not count (a webhook waiting for
+  // its window) re-read on their own schedule, backing off while the
+  // pending set holds still and restarting when it moves. The fills
+  // poll is live while any column has rows in progress, a fill's or an
+  // autofill's, and re-reads the rows as they move, so this stands down
+  // while it is. Stops when nothing reads pending. Each re-read also
+  // takes the column summaries (one idle read of the fills page), so the
+  // tracker moves with the cells it counts.
   // A read that keeps failing is surfaced the way the fill poll's is
   // (one line, the cells holding still), never swallowed: a cell would
   // otherwise shimmer with no sign the page has lost the server.
