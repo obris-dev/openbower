@@ -286,8 +286,9 @@ live in a separate private repo.
   reached by the workflow and refuses a fill of its own
   (`fill_column_downstream`).
 - How a column's CELLS change is the cell layer (sheets/cells.py), and
-  every change lands as a `CellWrite` (the state a cell means to
-  record, the value it lands where blank, the tools behind it): a
+  every change but a clear lands as a `CellWrite` (the state a cell
+  means to record, the value it lands where blank, the tools behind
+  it): a
   node kind's run reaction (`NodeProcessor.on_run_landed`, one write
   per column the node fills); a person's typed value is a `TypedWrite`
   (the row cells PATCH, through `sheets/operations/set_cells.py`: the
@@ -297,8 +298,17 @@ live in a separate private repo.
   any column, beside its `type` (the data) and its `kind` (who fills
   it); it owes the workflow the
   COMPLETE reaction, barriers only, never the next node, which runs
-  when the person asks). Only a workflow column's cells are
-  recorded (`WorkflowColumn`), so rows alone never carry one. Writes
+  when the person asks). A CLEAR is the other half of that PATCH: a
+  blank value empties its cell, the value off the row and the cell's
+  record deleted (`SheetService.clear_cells`, in the same transaction
+  as the request's writes and the landing's lock order), so the cell
+  reads as never attempted and a fill reaches it again. A clear starts
+  nothing: a cleared cell downstream of a barrier waits for a fill path
+  of its own, a run already open for the cell still lands into it
+  (write-if-blank), so a cell being filled is not offered a clear, and
+  a webhook send queued over it is closed unsent at its window, then
+  queued afresh once the cell completes again. Only a workflow
+  column's cells are recorded (`WorkflowColumn`), so rows alone never carry one. Writes
   are in-memory intents until `SheetService.land_row` / `land_rows`
   persists them, kind-blind: values onto the row write-if-blank (a
   person's own write is the one that replaces, and one that lands the

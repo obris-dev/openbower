@@ -1,9 +1,10 @@
 """The one writer of SheetCellState: what a writer made of each cell.
 
-In production only the SheetService's landing calls this module,
-inside the same transaction as the value write, so a sheet row and its
+In production only the SheetService calls this module: its landing,
+inside the same transaction as the value write, and its clear, inside
+the same transaction as the value's removal, so a sheet row and its
 truth can never be written apart. The purges are the owners' (a
-sheet's, a column's, a row's).
+sheet's, a column's, a row's, and a person's clear of a row's cells).
 
 A record exists for every cell a landing has RESOLVED (a run's, or a
 person's own write on a workflow column), filled ones
@@ -16,7 +17,9 @@ fills' records, which is a read-time replay this module exists to
 have no part of.
 
 So this module has exactly two jobs: write a row's states at the
-landing, and purge what a deleted sheet, column or row recorded.
+landing, and purge what a deleted sheet, column or row recorded, or
+what a person cleared (a cell with no record reads as never attempted,
+so a fill reaches it again).
 
 Not account-scoped: the worker is a trusted process serving every
 account's fills, and every caller has already resolved its parent
@@ -180,6 +183,13 @@ def purge_rows(sheet_id: str, row_ids: Sequence[str]) -> None:
     column per row at most, and the caller hands over one page of rows
     at a time, so one statement is the whole purge."""
     SheetCellState.objects.filter(sheet_id=sheet_id, row_id__in=list(row_ids)).delete()
+
+
+def purge_cells(sheet_id: str, row_id: str, column_keys: Sequence[str]) -> None:
+    """Cleared cells lose their records: a cell with no record was never
+    attempted, so a fill reaches it again. One row's few cells, so one
+    statement."""
+    SheetCellState.objects.filter(sheet_id=sheet_id, row_id=row_id, column_key__in=list(column_keys)).delete()
 
 
 def purge_sheet(sheet_id: str) -> None:

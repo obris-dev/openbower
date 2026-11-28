@@ -120,9 +120,9 @@ class CellWrite(ABC):
 
 @dataclass(frozen=True)
 class TypedWrite(CellWrite):
-    """A person set a cell. The value is never blank (a blank is nothing
-    to write and nothing to record, so a caller drops it before building
-    a write; here it is refused), so it lands or the type refuses
+    """A person set a cell. The value is never blank (a blank is a
+    clear, which the caller sends down its own path before building a
+    write; here it is refused), so it lands or the type refuses
     it. It REPLACES whatever the cell holds: the person is the one
     writer whose gesture outranks a value already there."""
 

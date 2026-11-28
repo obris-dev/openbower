@@ -69,8 +69,10 @@ export function useFill(
       // second full page-through of the loaded sheet every tick,
       // fetching each row's data only to throw it away and keep
       // .states. Pending is any open run of the cell's node, whichever
-      // lane queued it, so a cell can read pending with no fill live;
-      // the sheet re-reads those on its own schedule (lib/pending-refresh).
+      // lane queued it: an AI column's count keeps this poll live (an
+      // autofill with no fill), and the rest (a webhook waiting for its
+      // window) the sheet re-reads on its own schedule
+      // (lib/pending-refresh).
       return read.live ? "ok-live" : "ok-idle";
     },
     [sheetId],

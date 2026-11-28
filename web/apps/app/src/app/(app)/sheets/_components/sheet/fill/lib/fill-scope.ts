@@ -29,3 +29,16 @@ export function parseScopeRows(text: string): number | null {
 export function effectiveRows(choice: ScopeChoice, rowCount: number): number {
   return choice.kind === "all" ? rowCount : Math.min(choice.n, rowCount);
 }
+
+/** A row count as the panel says it ("1 row", "1,200 rows"). */
+export function rows(n: number): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"}`;
+}
+
+/** The fill panel's subtitle: what a fill could still cover. With
+ * nothing left, rows still in progress keep "has run" from claiming
+ * work that is not done yet. */
+export function scopeStatus(left: number, inProgress: number): string {
+  if (left > 0) return `${rows(left)} left to fill`;
+  return inProgress > 0 ? "Every row has run or is in progress" : "Every row has run";
+}

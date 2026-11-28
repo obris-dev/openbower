@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowUpRight, MoveLeft, MoveRight, Pencil, Trash2 } from "lucide-react";
-import { PopoverItem } from "@bower/ui";
+import { ArrowUpRight, MoveLeft, MoveRight, Pencil, Play, Sparkles, Square, Trash2 } from "lucide-react";
+import { PopoverItem, useToast } from "@bower/ui";
 import { useState } from "react";
 import type { SheetColumn } from "@bower/api";
 
 import { ConfirmDelete } from "../../../../_components/confirm-delete";
 import { DELETE_WEBHOOK_COLUMN_CONSEQUENCE, EDIT_WEBHOOK_VERB } from "../send-webhook";
+import { FillColumnScope } from "../fill/fill-column-scope";
+import { EDIT_COLUMN_VERB } from "../use-ai";
 import type { ColumnOutcome } from "../use-columns";
 import { canMove } from "../lib/column-order";
 
@@ -29,6 +31,11 @@ export function ColumnMenu({
   onMove,
   onRename,
   onEditWebhook,
+  onEditAi,
+  onFill,
+  left = 0,
+  inProgress = 0,
+  onStop,
   onDelete,
 }: {
   column: SheetColumn;
@@ -37,9 +44,20 @@ export function ColumnMenu({
   onMove: (direction: -1 | 1) => void;
   onRename?: () => void;
   onEditWebhook?: () => void;
+  onEditAi?: () => void;
+  /** Present when the column can start a fill now (no fill running). */
+  onFill?: (maxRowCount?: number) => Promise<string | null>;
+  /** Rows the column has left to fill (the Fill column step's count). */
+  left?: number;
+  /** Rows in progress now, which `left` leaves out. */
+  inProgress?: number;
+  /** Present while the column's fill runs. */
+  onStop?: () => Promise<string | null>;
   onDelete?: () => Promise<ColumnOutcome>;
 }) {
+  const toast = useToast();
   const [confirming, setConfirming] = useState(false);
+  const [choosingRows, setChoosingRows] = useState(false);
   const [deleting, setDeleting] = useState(false);
   // A refusal the server answered stays IN the tier that asked, so the
   // user reads why on the column they were deleting.
@@ -56,6 +74,23 @@ export function ColumnMenu({
     }
     setDeleting(false);
     setRefusal(outcome.detail);
+  }
+
+  // The fill's scope REPLACES the verbs, as the delete confirm does: a
+  // fill spends, so its rows are named before it starts.
+  if (choosingRows && onFill) {
+    return (
+      <FillColumnScope
+        label={column.label}
+        left={left}
+        inProgress={inProgress}
+        onFill={async (maxRowCount) => {
+          const message = await onFill(maxRowCount);
+          if (!message) close();
+          return message;
+        }}
+      />
+    );
   }
 
   if (confirming && onDelete) {
@@ -95,6 +130,36 @@ export function ColumnMenu({
           <span className="flex items-center gap-2">
             <ArrowUpRight aria-hidden className="h-4 w-4 text-faint" />
             {EDIT_WEBHOOK_VERB}
+          </span>
+        </PopoverItem>
+      )}
+      {column.kind === "ai" && onEditAi && (
+        <PopoverItem onClick={() => { close(); onEditAi(); }}>
+          <span className="flex items-center gap-2">
+            <Sparkles aria-hidden className="h-4 w-4 text-faint" />
+            {EDIT_COLUMN_VERB}
+          </span>
+        </PopoverItem>
+      )}
+      {onFill && (
+        <PopoverItem onClick={() => setChoosingRows(true)}>
+          <span className="flex items-center gap-2">
+            <Play aria-hidden className="h-4 w-4 text-faint" />
+            Fill column
+          </span>
+        </PopoverItem>
+      )}
+      {onStop && (
+        <PopoverItem
+          onClick={async () => {
+            close();
+            const message = await onStop();
+            if (message) toast.error(message, "Fill not stopped");
+          }}
+        >
+          <span className="flex items-center gap-2">
+            <Square aria-hidden className="h-4 w-4 text-faint" />
+            Stop fill
           </span>
         </PopoverItem>
       )}

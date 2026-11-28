@@ -69,8 +69,9 @@ class CellStateService:
         a node that fills these columns owes such a row nothing until
         the user asks again. Every column, not any: a node's run records
         all of its columns at once, so a row with a record in some of
-        them was filled by hand in those, and the node still owes it the
-        rest (its run leaves the hand-filled cells as they are). One
+        them was filled by hand in those, or a person cleared the others,
+        and the node still owes it the rest (its run leaves the cells
+        holding a value as they are). One
         read per page, the record being the truth."""
         # The filter keeps a row's records to these keys, so a row whose
         # distinct keys number the whole set has one for every key: the
