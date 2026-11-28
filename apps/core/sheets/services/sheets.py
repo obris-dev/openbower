@@ -927,9 +927,9 @@ class SheetService:
             row = SheetRow.objects.select_for_update().filter(id=row_id, sheet_id=str(target.id)).first()
             if row is None:
                 raise RowNotFound(row_id)
-            for key in keys:
-                row.data.pop(key, None)
-            row.save(update_fields=["data"])
+            removed = [key for key in keys if row.data.pop(key, None) is not None]
+            if removed:
+                row.save(update_fields=["data", "updated_at"])
             cell_truth.purge_cells(str(target.id), row_id=row_id, column_keys=keys)
 
     def delete_row(self, target: Sheet, row_id: str) -> None:

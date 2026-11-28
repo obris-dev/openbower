@@ -120,8 +120,17 @@ class SetCellsTests(TestCase):
         self.assertEqual((report.queued, NodeRun.objects.count()), (0, runs_before))
 
     def test_a_clear_of_an_empty_cell_is_harmless(self):
+        stamped = self.other.updated_at
         report = self.set_cells({"employees": ""}, row_id=str(self.other.id))
         self.assertEqual(report.row.data, {"company": "example.io"})
+        self.other.refresh_from_db()
+        self.assertEqual(self.other.updated_at, stamped)
+
+    def test_a_clear_stamps_the_row(self):
+        stamped = self.row.updated_at
+        self.set_cells({"employees": ""})
+        self.row.refresh_from_db()
+        self.assertGreater(self.row.updated_at, stamped)
 
     def test_a_webhook_column_takes_no_value(self):
         self.add_ai_column()
