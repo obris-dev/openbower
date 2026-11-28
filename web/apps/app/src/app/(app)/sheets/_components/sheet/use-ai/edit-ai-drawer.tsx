@@ -25,7 +25,7 @@ import {
   SAVE_ACTION,
   SAVED_AGENT_LEDE,
 } from "./copy";
-import { configFrom, draftFrom, type EditDraft, isDirty } from "./edit-draft";
+import { configFrom, draftFrom, type EditDraft, isDirty, underColumnNames } from "./edit-draft";
 import { useColumnAgent } from "./use-column-agent";
 import type { ColumnOutcome } from "./use-ai-drawer";
 
@@ -77,8 +77,11 @@ function DrawerContent({
   const [draft, setDraft] = useState<EditDraft | null>(null);
   if (agent !== null && seededFrom !== agent) {
     setSeededFrom(agent);
-    setStored(agent.config);
-    setDraft(draftFrom(agent.config));
+    // The outputs read under their columns' names, so a save also
+    // brings the agent's own labels up to date.
+    const seeded = { ...agent.config, outputs: underColumnNames(agent.config.outputs, columns) };
+    setStored(seeded);
+    setDraft(draftFrom(seeded));
   }
 
   const [catalog, setCatalog] = useState<AgentCatalog | null>(null);
@@ -159,7 +162,7 @@ function DrawerContent({
   } else if (agent === null || draft === null) {
     body = <EditorSkeleton />;
   } else if (agent.saved) {
-    body = <SavedAgent agent={agent} />;
+    body = <SavedAgent agent={agent} columns={columns} />;
   } else {
     body = (
       <form
@@ -239,8 +242,9 @@ function EditorSkeleton() {
 }
 
 /** A saved agent, read-only: what fills the column, and where to change it. */
-function SavedAgent({ agent }: { agent: ColumnAgentWire }) {
+function SavedAgent({ agent, columns }: { agent: ColumnAgentWire; columns: SheetColumn[] }) {
   const { config } = agent;
+  const outputs = underColumnNames(config.outputs, columns);
   const tools = AGENT_TOOLS.filter((tool) => config.tools[tool.key]).map((tool) => tool.label);
   return (
     <div className="space-y-5">
@@ -266,7 +270,7 @@ function SavedAgent({ agent }: { agent: ColumnAgentWire }) {
         <div>
           <dt className="text-xs font-semibold text-faint">Outputs</dt>
           <dd className="mt-1 space-y-2">
-            {config.outputs.map((output) => (
+            {outputs.map((output) => (
               <Card key={output.key} className="p-3">
                 <p className="font-medium text-foreground">{output.label}</p>
                 {output.description && <p className="mt-0.5 text-muted">{output.description}</p>}

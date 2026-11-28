@@ -1,4 +1,4 @@
-import type { AgentConfig, AgentOutput, AgentTools } from "@bower/api";
+import type { AgentConfig, AgentOutput, AgentTools, SheetColumn } from "@bower/api";
 
 /** What the column edit can change: the prompt, the model address, the
  * tools, and each output's description. The output set (keys, names,
@@ -11,6 +11,14 @@ export type EditDraft = {
   tools: AgentTools;
   outputs: AgentOutput[];
 };
+
+/** The outputs under the names their columns carry on the sheet: a
+ * rename relabels the column, never the agent's output, so the agent's
+ * own label can be stale. An output with no column keeps its own. */
+export function underColumnNames(outputs: AgentOutput[], columns: SheetColumn[]): AgentOutput[] {
+  const labels = new Map(columns.map((column) => [column.key, column.label]));
+  return outputs.map((output) => ({ ...output, label: labels.get(output.key) ?? output.label }));
+}
 
 export function draftFrom(config: AgentConfig): EditDraft {
   return {

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { configFrom, draftFrom, isDirty } from "./edit-draft.ts";
+import type { SheetColumn } from "@bower/api";
+
+import { configFrom, draftFrom, isDirty, underColumnNames } from "./edit-draft.ts";
 
 const stored = {
   prompt: "Find the founder of {{company}}",
@@ -36,4 +38,29 @@ test("a blank prompt or an unchosen model cannot be sent", () => {
   assert.equal(configFrom({ ...draftFrom(stored), prompt: "   " }), null);
   assert.equal(configFrom({ ...draftFrom(stored), provider: "" }), null);
   assert.deepEqual(configFrom(draftFrom(stored)), stored);
+});
+
+test("an output reads under its column's name, which a rename changed", () => {
+  const renamed: SheetColumn = {
+    key: "founder",
+    label: "Decision maker",
+    type: "text",
+    kind: "ai",
+    immutable: false,
+    node_id: "n",
+    current_fill_id: "",
+  };
+  assert.deepEqual(
+    underColumnNames(stored.outputs, [renamed]).map((output) => output.label),
+    ["Decision maker"],
+  );
+  assert.deepEqual(
+    underColumnNames(stored.outputs, []).map((output) => output.label),
+    ["Founder"],
+  );
+});
+
+test("the column's name is not an edit", () => {
+  const draft = draftFrom({ ...stored, outputs: stored.outputs.map((output) => ({ ...output, label: "Decision maker" })) });
+  assert.equal(isDirty(draft, stored), false);
 });
