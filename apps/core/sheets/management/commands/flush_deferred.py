@@ -25,10 +25,11 @@ class Command(BaseCommand):
         worker_id = f"{socket.gethostname()}:{os.getpid()}"
         report = FlushDeferredOperation(worker_id=worker_id).run()
         logger.info(
-            "flush_deferred: nodes=%d settled=%d parked=%d failed=%d skipped=%d",
+            "flush_deferred: nodes=%d settled=%d parked=%d failed=%d dropped=%d skipped=%d",
             report.nodes,
             report.settled,
             report.parked,
             report.failed,
+            report.dropped,
             report.skipped,
         )

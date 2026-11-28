@@ -16,13 +16,13 @@ steps as the agent kind, at batch grain: build the lane (resolve what
 the send needs, or end the batch: a paused column or a disabled
 destination parks it back with the attempt handed back, a gone
 destination fails it, and completion is re-checked off the cells, the
-truth, so a run whose row is no longer complete is put back), deliver
+truth, so a run whose row is no longer complete is closed unsent), deliver
 ONE digest outside any transaction, settle by what came back."""
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import ClassVar, NamedTuple
 
@@ -104,8 +104,9 @@ class _SendableBatch(NamedTuple):
     records: dict[str, dict[str, tuple[str, datetime]]]
     completed_at: dict[str, datetime]
     # The claimed runs whose row is no longer complete (the wait set
-    # gained a column since the advance; the cells are the truth):
-    # resolution decides, the batch method parks them back.
+    # gained a column since the advance, or a waited-on cell is no
+    # longer done; the cells are the truth): resolution decides, the
+    # batch method closes them unsent.
     incomplete: list[str]
 
 
@@ -129,13 +130,34 @@ class WebhookProcessor(NodeProcessor):
             batch = self._resolve(tasks, flow=flow, now=now)
         except _BatchEnded as ended:
             return ended.tally
-        parked = flow.park_batch(batch.incomplete, not_before=batch.window, restore_attempt=True)
-        held = BatchTally(parked=parked)
-        if not batch.sendable:
-            return held
-        sent = self._deliver(batch, now=now)
-        landed = self._settle(flow, batch, sent)
-        return held + landed
+        # Closed, never parked: a parked run is due again every window and
+        # is claimed ahead of sendable rows below it, so enough of them
+        # starve the batch. Nothing is lost, since the landing that
+        # completes the row again queues a fresh run.
+        dropped_result = WebhookRunResult(outcome=WebhookRunOutcome.INCOMPLETE)
+        dropped = flow.settle_many(batch.incomplete, dropped_result.model_dump(), status=NodeRunStatus.ABANDONED)
+        tally = BatchTally(dropped=dropped)
+        if batch.sendable:
+            sent = self._deliver(batch, now=now)
+            tally = tally + self._settle(flow, batch, sent)
+        self._requeue_changed(batch, now=now)
+        return tally
+
+    def _requeue_changed(self, batch: _SendableBatch, *, now: datetime) -> int:
+        """Judge the batch's rows again once its runs are closed. A landing
+        that completed one of them while the batch held its run found that
+        run open, so the open-run key turned its fresh run away, and
+        nothing else will offer it: the landing's advance has already run.
+        Each row is judged against what its run CARRIED (the completion it
+        sent, none for a dropped row), never against when the run was
+        queued: a completion that landed before the batch read the row
+        rode the send, and must not open a second one. A run still open (a
+        retry parked to the next window) keeps the key, so its row is
+        turned away here and re-reads the cells at its next attempt."""
+        rows = list(batch.rows.values())
+        return self._queue_completed_since(
+            batch.target_sheet, rows, batch.wait_keys, cutoffs=batch.completed_at, now=now
+        )
 
     def _resolve(self, tasks: Sequence[NodeRun], *, flow: NodeRunFlow, now: datetime) -> _SendableBatch:
         """Resolve what the batch needs or end it: a paused column or a
@@ -346,6 +368,28 @@ class WebhookProcessor(NodeProcessor):
         wait_keys = self.wait_keys(target_sheet)
         if not wait_keys or not rows:
             return 0
+        cutoffs = self._newest_run_at([str(row.id) for row in rows])
+        return self._queue_completed_since(target_sheet, rows, wait_keys, cutoffs=cutoffs, now=now, limit=limit)
+
+    def _queue_completed_since(
+        self,
+        target_sheet: Sheet,
+        rows: Sequence[SheetRow],
+        wait_keys: list[str],
+        *,
+        cutoffs: Mapping[str, datetime],
+        now: datetime,
+        limit: int = 0,
+    ) -> int:
+        """Queue a DEFERRED run, at the window, for every row complete for
+        `wait_keys` that completed after its cutoff in `cutoffs` (a
+        completion at or before it was already handled for the row; a row
+        with no cutoff is owed any completion). Rows, not ids: a
+        run stores its queue position, which is the row's rank.
+        One read of the cell records; an open run for a row keeps the
+        open-run key, so the insert passes over it."""
+        if not rows:
+            return 0
         sheet_id = str(target_sheet.id)
         row_ids = [str(row.id) for row in rows]
         records: dict[str, dict[str, tuple[str, datetime]]] = defaultdict(dict)
@@ -354,7 +398,6 @@ class WebhookProcessor(NodeProcessor):
             sheet_id, row_ids=row_ids, column_keys=wait_keys
         ):
             records[row_id][column_key] = (state, updated_at)
-        covered = self._newest_run_at(row_ids)
         webhook = config_as(self.node, Webhook)
         window = next_window(now, webhook.interval_seconds)
         runs: list[NodeRun] = []
@@ -364,8 +407,8 @@ class WebhookProcessor(NodeProcessor):
             completed_at = completion_of(records.get(str(row.id), {}), wait_keys)
             if completed_at is None:
                 continue
-            queued_at = covered.get(str(row.id))
-            if queued_at is not None and queued_at >= completed_at:
+            cutoff = cutoffs.get(str(row.id))
+            if cutoff is not None and completed_at <= cutoff:
                 continue
             runs.append(
                 NodeRun(
