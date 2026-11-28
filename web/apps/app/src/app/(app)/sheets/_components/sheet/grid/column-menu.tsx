@@ -34,6 +34,7 @@ export function ColumnMenu({
   onEditAi,
   onFill,
   left = 0,
+  inProgress = 0,
   onStop,
   onDelete,
 }: {
@@ -48,6 +49,8 @@ export function ColumnMenu({
   onFill?: (maxRowCount?: number) => Promise<string | null>;
   /** Rows the column has left to fill (the Fill column step's count). */
   left?: number;
+  /** Rows in progress now, which `left` leaves out. */
+  inProgress?: number;
   /** Present while the column's fill runs. */
   onStop?: () => Promise<string | null>;
   onDelete?: () => Promise<ColumnOutcome>;
@@ -80,6 +83,7 @@ export function ColumnMenu({
       <FillColumnScope
         label={column.label}
         left={left}
+        inProgress={inProgress}
         onFill={async (maxRowCount) => {
           const message = await onFill(maxRowCount);
           if (!message) close();

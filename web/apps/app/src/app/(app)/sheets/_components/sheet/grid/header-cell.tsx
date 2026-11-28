@@ -154,6 +154,7 @@ export function HeaderCell({
                       onEditAi={onEditAi && column.kind === "ai" ? () => onEditAi(column) : undefined}
                       onFill={fill?.canFill && runId === null ? fill.fill : undefined}
                       left={fill?.left}
+                      inProgress={fill?.inProgress}
                       onStop={fill && runId !== null ? () => fill.stop(runId) : undefined}
                       // A column whose values arrive with the row stays while
                       // its source writes it: the server refuses its delete.

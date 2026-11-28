@@ -16,6 +16,8 @@ export type ColumnFill = {
   canFill: boolean;
   /** Rows no attempt and no work in progress has reached. */
   left: number;
+  /** Rows in progress now (a fill's or an autofill's). */
+  inProgress: number;
   fill: (maxRowCount?: number) => Promise<string | null>;
   stop: (runId: string) => Promise<string | null>;
 };
@@ -63,6 +65,7 @@ export function FillControl({ label, fill }: { label: string; fill: ColumnFill }
           <FillColumnScope
             label={label}
             left={fill.left}
+            inProgress={fill.inProgress}
             onFill={async (maxRowCount) => {
               const message = await fill.fill(maxRowCount);
               if (!message) close();

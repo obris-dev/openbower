@@ -4,11 +4,7 @@ import { useId, useState } from "react";
 import { CornerDownLeft, FastForward, Play } from "lucide-react";
 import { cn, ErrorMessage, Spinner } from "@bower/ui";
 
-import { DEFAULT_SCOPE_ROWS, parseScopeRows } from "./lib/fill-scope";
-
-function rows(n: number): string {
-  return `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"}`;
-}
+import { DEFAULT_SCOPE_ROWS, parseScopeRows, rows, scopeStatus } from "./lib/fill-scope";
 
 /** A column's fill, from its header's Fill button or its menu's Fill
  * column: a titled panel of two choices, the next N rows never tried
@@ -24,10 +20,13 @@ function rows(n: number): string {
 export function FillColumnScope({
   label,
   left,
+  inProgress,
   onFill,
 }: {
   label: string;
   left: number;
+  /** Rows in progress now, which `left` leaves out. */
+  inProgress: number;
   onFill: (maxRowCount?: number) => Promise<string | null>;
 }) {
   // Starts at the default or the rows left, whichever is fewer: a
@@ -52,7 +51,7 @@ export function FillColumnScope({
     <div className="w-72 max-w-[calc(100vw-2rem)]">
       <div className="px-3 pb-2 pt-2.5">
         <p className="truncate text-sm font-medium text-foreground">Fill {label}</p>
-        <p className="text-xs text-muted">{left > 0 ? `${rows(left)} left to fill` : "Every row has run"}</p>
+        <p className="text-xs text-muted">{scopeStatus(left, inProgress)}</p>
       </div>
       <div className="space-y-0.5 border-t border-hairline p-1">
         {/* Not a button: it holds the count's input. The verb is the
