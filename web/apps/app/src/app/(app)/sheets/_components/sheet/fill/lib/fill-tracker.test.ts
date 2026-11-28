@@ -85,3 +85,18 @@ test("a failed fill marks the column until something runs again", () => {
   assert.equal(trackerLine(summary({ current_status: "failed" }), run(), 10).failed, false);
   assert.equal(trackerLine(summary({ current_status: "complete" }), null, 10).failed, false);
 });
+
+test("the percent rounds down, so 100% means full", () => {
+  // FAILS on Math.round: 1,999 of 2,000 reads 100% beside 1 left.
+  const line = trackerLine(summary({ filled: 1999, attempted: 1999 }), null, 2000);
+  assert.equal(line.percent, 99);
+  assert.equal(trackerLine(summary({ filled: 2000, attempted: 2000 }), null, 2000).percent, 100);
+  assert.equal(trackerLine(summary({ filled: 29 }), null, 100).percent, 29);
+});
+
+test("a filled count past the row count prints the row count", () => {
+  // Rows pushed after the sheet's last read: FAILS if the line prints
+  // the summary's raw count against the stale row count.
+  const line = trackerLine(summary({ filled: 16, attempted: 16 }), null, 14);
+  assert.deepEqual([line.fraction, line.percent, line.lines[0]], [1, 100, "14 of 14 rows filled (100%)"]);
+});

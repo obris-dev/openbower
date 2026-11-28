@@ -55,11 +55,16 @@ function count(n: number): string {
 export function trackerLine(summary: ColumnFillSummary, run: TrackerRun | null, rowCount: number): TrackerLine {
   const unwalked = run === null ? 0 : Math.max(0, run.target_row_count - run.counters.attempted);
   const inProgress = Math.max(summary.pending, unwalked);
-  const fraction = rowCount > 0 ? Math.min(Math.max(summary.filled / rowCount, 0), 1) : 0;
-  const percent = Math.round(fraction * 100);
+  // The filled count is the summary's, the row count the sheet's last
+  // read, so rows arriving between the two can put filled past rows.
+  const filled = Math.min(Math.max(summary.filled, 0), rowCount);
+  const fraction = rowCount > 0 ? filled / rowCount : 0;
+  // Down, never to nearest, so 100% means full; integer math, so 29 of
+  // 100 is 29 and not the float's 28.
+  const percent = rowCount > 0 ? Math.floor((filled * 100) / rowCount) : 0;
   const unanswered = Math.max(0, summary.attempted - summary.filled);
   const left = Math.max(0, rowCount - summary.attempted - inProgress);
-  const lines = [`${count(summary.filled)} of ${count(rowCount)} rows filled (${percent}%)`];
+  const lines = [`${count(filled)} of ${count(rowCount)} rows filled (${percent}%)`];
   if (inProgress > 0) lines.push(`${count(inProgress)} in progress`);
   if (unanswered > 0) lines.push(`${count(unanswered)} ran with no answer`);
   if (left > 0) lines.push(`${count(left)} left to fill`);
