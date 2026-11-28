@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.0.14](https://github.com/obris-dev/openbower/compare/v0.0.13...v0.0.14) (2026-11-28)
+
+
+### Features
+
+* **sheets:** edit an AI column, a progress-only fill tracker, and clearing cells ([#175](https://github.com/obris-dev/openbower/issues/175)) ([2a50a67](https://github.com/obris-dev/openbower/commit/2a50a676d7d082db31e4d9dfc3dcb29234912516))
+
+
+### Bug fixes
+
+* **sheets:** close a webhook send whose row is no longer complete, never re-park it ([#178](https://github.com/obris-dev/openbower/issues/178)) ([8a3450e](https://github.com/obris-dev/openbower/commit/8a3450e195d3bbf3e302c3f96d4bd40670f41f65))
+
 ## [0.0.13](https://github.com/obris-dev/openbower/compare/v0.0.12...v0.0.13) (2026-11-19)
 
 
