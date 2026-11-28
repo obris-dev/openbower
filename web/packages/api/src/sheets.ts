@@ -222,11 +222,10 @@ export const COLUMN_ORDER_STALE_CODE = "column_order_stale";
 export const COLUMN_COLLISION_CODE = "column_collision";
 export const RESERVED_KEY_CODE = "reserved_key";
 export const DERIVED_KEY_COLLISION_CODE = "derived_key_collision";
-// The column edit's refusals: the outputs are columns on a sheet, the
-// model cannot run here, and a saved agent is the builder's to edit.
+// The column edit's refusals routed to a field: the outputs are columns
+// on a sheet, and the model cannot run here.
 export const AGENT_OUTPUTS_IN_USE_CODE = "agent_outputs_in_use";
 export const MODEL_UNRUNNABLE_CODE = "model_unrunnable";
-export const AGENT_SAVED_CODE = "agent_saved";
 
 /** The AI-column add's POST body (the server's AiColumnRequest): the
  * quick config XOR an existing agent (its OUTPUTS are the columns; no

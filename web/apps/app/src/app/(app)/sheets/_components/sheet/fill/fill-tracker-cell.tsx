@@ -9,7 +9,7 @@ import { FillProgress } from "./fill-progress";
 import { FillColumnScope } from "./fill-column-scope";
 import { columnProgress, currentRunFor, trackerCell } from "./lib/fill-tracker";
 import type { LiveRun } from "./lib/live-status";
-import { EDIT_COLUMN_VERB } from "../use-ai/copy";
+import { EDIT_COLUMN_VERB } from "../use-ai";
 
 // Below this, the prompt fits the clamp anyway and a toggle would be
 // noise (binary; the clamp is three lines of a 24rem panel).
