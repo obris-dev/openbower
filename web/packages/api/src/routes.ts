@@ -136,7 +136,8 @@ export const apiRoutes = {
     columnWebhookConfig: (id: string, key: string) => `/${API_VERSION}/sheets/${id}/columns/${key}/webhook`,
     // POST {max_row_count?}: fill a column's rows never attempted (a NEW fill); 201 with the run.
     columnFill: (id: string, key: string) => `/${API_VERSION}/sheets/${id}/columns/${key}/fill`,
-    // PATCH {prompt}: edit the column's fill prompt (reaches the NEXT fill).
+    // GET: the agent filling the column, a saved one too. PATCH AgentConfig: edit a
+    // column-owned agent (409 agent_saved | agent_outputs_in_use, 400 model_unrunnable).
     columnAgent: (id: string, key: string) => `/${API_VERSION}/sheets/${id}/columns/${key}/agent`,
     // GET: keyset fill runs by -id (?after=), ALL states first-class.
     fills: (id: string) => `/${API_VERSION}/sheets/${id}/fills`,
