@@ -279,11 +279,14 @@ class WebhookRunOutcome(StrEnum):
     """What a webhook run's stored result says about its delivery. SENT
     and FAILED are what a DONE run holds; RETRYING rides a run parked
     after a transient failure, so the last attempt's delivery and
-    error stay readable while the run waits for its next window."""
+    error stay readable while the run waits for its next window.
+    INCOMPLETE is an ABANDONED run's: its row was no longer complete
+    when its window came, so nothing was sent."""
 
     SENT = "sent"
     FAILED = "failed"
     RETRYING = "retrying"
+    INCOMPLETE = "incomplete"
 
 
 # Rows per fetch when a fill service STREAMS the sheet (binary,
@@ -363,6 +366,9 @@ class NodeRunStatus(StrEnum):
     ABANDONED is the durable record of consent granted and NOT spent.
     Cancel writes it over the fill's unclaimed tasks in one statement;
     the rows they named stay never attempted, so a new fill reaches them.
+    The flush writes it over a webhook run whose row was no longer
+    complete at its window (its result says INCOMPLETE): the landing
+    that completes the row again queues a fresh one.
 
     ROW_MISSING is the one task outcome that has no cell to carry it:
     the row was gone when the task came up, so there is nothing to

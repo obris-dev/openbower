@@ -78,11 +78,13 @@ class BatchTally:
     batches (one batch carries many runs). `settled` is the runs that
     reached DONE with their work done, and `settled_rows` those runs'
     (sheet id, row id) pairs, for the advance; `skipped` counts a NODE
-    the gates turned away without claiming."""
+    the gates turned away without claiming; `dropped` the runs closed
+    unsent because their row was no longer complete."""
 
     settled: int = 0
     parked: int = 0
     failed: int = 0
+    dropped: int = 0
     skipped: int = 0
     settled_rows: list[tuple[str, str]] = field(default_factory=list)
 
@@ -94,6 +96,7 @@ class BatchTally:
             settled=self.settled + other.settled,
             parked=self.parked + other.parked,
             failed=self.failed + other.failed,
+            dropped=self.dropped + other.dropped,
             skipped=self.skipped + other.skipped,
             settled_rows=[*self.settled_rows, *other.settled_rows],
         )

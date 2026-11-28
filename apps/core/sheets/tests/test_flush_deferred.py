@@ -437,7 +437,7 @@ class FlushDeferredTests(TransactionTestCase):
         self._tick(fake)
         self.assertEqual((self._runs().get().status, fake.calls), (NodeRunStatus.SHEET_MISSING, []))
 
-    def test_a_row_no_longer_complete_at_claim_waits_with_its_attempt_handed_back(self):
+    def test_a_row_no_longer_complete_at_claim_is_closed_unsent(self):
         self._complete(self.rows[0])
         self._add_column()
         # The waited-on cell's record is no longer complete at claim
@@ -449,9 +449,53 @@ class FlushDeferredTests(TransactionTestCase):
         report = self._tick(fake)
 
         run = self._runs().get()
-        self.assertEqual((report.parked, fake.calls), (1, []))
-        self.assertEqual((run.status, run.attempts, run.parked), (NodeRunStatus.DEFERRED, 0, False))
-        self.assertEqual(run.not_before, next_window(BOUNDARY, INTERVAL))
+        self.assertEqual((report.dropped, report.parked, fake.calls), (1, 0, []))
+        self.assertEqual(run.status, NodeRunStatus.ABANDONED)
+        self.assertEqual(WebhookRunResult.model_validate(run.result).outcome, WebhookRunOutcome.INCOMPLETE)
+        # Nothing landed on the webhook's cell: it says what it said before.
+        webhook_key = next(column.key for column in self.sheet.columns if column.kind == "webhook")
+        self.assertFalse(SheetCellState.objects.filter(column_key=webhook_key).exists())
+
+    def test_a_dropped_row_completed_again_is_queued_afresh_and_sent(self):
+        self._complete(self.rows[0])
+        self._add_column()
+        self._complete(self.rows[0], country=StoredCellState.TRANSIENT)
+        self._tick(_FakeSender())
+        # The re-ask lands later: its landing judges the barrier again.
+        later = BOUNDARY + timedelta(minutes=5)
+        self._complete(self.rows[0], at=later)
+        country_node = next(column.node_id for column in self.sheet.columns if column.key == "country")
+        WorkflowReactions(account_id=ACCOUNT).advance(
+            sheet_id=str(self.sheet.id), row_ids=[str(self.rows[0].id)], from_node_id=country_node, now=later
+        )
+        fresh = self._runs().get(status=NodeRunStatus.DEFERRED)
+        fake = _FakeSender()
+
+        self._tick(fake, now=fresh.not_before)
+
+        self.assertEqual(len(fake.calls), 1)
+        fresh.refresh_from_db()
+        self.assertEqual(fresh.status, NodeRunStatus.DONE)
+
+    def test_incomplete_rows_ahead_never_starve_a_sendable_one_behind(self):
+        for row in self.rows:
+            self._complete(row)
+        self._add_column()
+        # The first two rows in sheet order lose completion; the third
+        # is still due. A batch of two sees only the first two.
+        for row in self.rows[:2]:
+            self._complete(row, country=StoredCellState.TRANSIENT)
+        fake = _FakeSender()
+
+        with patch("sheets.operations.flush_deferred.DEFERRED_FLUSH_BATCH", 2):
+            self._tick(fake)
+            self._tick(fake, now=next_window(BOUNDARY, INTERVAL))
+
+        # FAILS if incomplete runs are parked: due again at the next
+        # window, they are claimed ahead of the third row every time.
+        self.assertEqual(len(fake.calls), 1)
+        sent = self._runs().get(status=NodeRunStatus.DONE)
+        self.assertEqual(sent.row_id, str(self.rows[2].id))
 
     def test_an_overlapping_tick_claims_nothing_the_first_one_holds(self):
         for row in self.rows:

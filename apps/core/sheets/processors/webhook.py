@@ -16,7 +16,7 @@ steps as the agent kind, at batch grain: build the lane (resolve what
 the send needs, or end the batch: a paused column or a disabled
 destination parks it back with the attempt handed back, a gone
 destination fails it, and completion is re-checked off the cells, the
-truth, so a run whose row is no longer complete is put back), deliver
+truth, so a run whose row is no longer complete is closed unsent), deliver
 ONE digest outside any transaction, settle by what came back."""
 
 from __future__ import annotations
@@ -104,8 +104,9 @@ class _SendableBatch(NamedTuple):
     records: dict[str, dict[str, tuple[str, datetime]]]
     completed_at: dict[str, datetime]
     # The claimed runs whose row is no longer complete (the wait set
-    # gained a column since the advance; the cells are the truth):
-    # resolution decides, the batch method parks them back.
+    # gained a column since the advance, or a waited-on cell is no
+    # longer done; the cells are the truth): resolution decides, the
+    # batch method closes them unsent.
     incomplete: list[str]
 
 
@@ -129,8 +130,13 @@ class WebhookProcessor(NodeProcessor):
             batch = self._resolve(tasks, flow=flow, now=now)
         except _BatchEnded as ended:
             return ended.tally
-        parked = flow.park_batch(batch.incomplete, not_before=batch.window, restore_attempt=True)
-        held = BatchTally(parked=parked)
+        # Closed, never parked: a parked run is due again every window and
+        # is claimed ahead of sendable rows below it, so enough of them
+        # starve the batch. Nothing is lost, since the landing that
+        # completes the row again queues a fresh run.
+        dropped_result = WebhookRunResult(outcome=WebhookRunOutcome.INCOMPLETE)
+        dropped = flow.settle_many(batch.incomplete, dropped_result.model_dump(), status=NodeRunStatus.ABANDONED)
+        held = BatchTally(dropped=dropped)
         if not batch.sendable:
             return held
         sent = self._deliver(batch, now=now)

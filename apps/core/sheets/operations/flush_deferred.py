@@ -46,12 +46,14 @@ class FlushReport:
     settled: int = 0
     parked: int = 0
     failed: int = 0
+    dropped: int = 0
     skipped: int = 0
 
     def absorb(self, tally: BatchTally) -> None:
         self.settled += tally.settled
         self.parked += tally.parked
         self.failed += tally.failed
+        self.dropped += tally.dropped
         self.skipped += tally.skipped
 
 
