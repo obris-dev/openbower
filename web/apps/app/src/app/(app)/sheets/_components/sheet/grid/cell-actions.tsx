@@ -8,7 +8,7 @@ import type { Direction, Over } from "./lib/cell-navigation";
 
 /** How a value reached a cell, for the sheet's toast to name the act
  * it refused. */
-export type WriteHow = "paste" | "typed";
+export type WriteHow = "paste" | "typed" | "clear";
 
 /** The verbs a cell answers to, by row and column: the ones the
  * right-click menu offers, reached from the keyboard on a focused
@@ -24,6 +24,10 @@ export type CellActions = {
    * creation when the cell is the add row's. Resolves with the outcome
    * so the editor can stay open on a refusal. */
   write: (rowId: string, columnKey: string, value: string) => Promise<RowOutcome>;
+  /** Empty a cell (Delete or Backspace, Clear cell, a blank edit): its
+   * value and its record go, so an AI cell is left to fill again. The
+   * caller has asked `clearable` first. */
+  clear: (rowId: string, columnKey: string) => Promise<RowOutcome>;
   /** Focus the cell one step away, over every column (the arrows) or
    * the editable ones (Tab); false at an edge, so a key there can fall
    * through to the browser (the scroll, the page's own order). */

@@ -15,6 +15,7 @@ import { WebhookCellState } from "../send-webhook";
 import { useCellActions } from "./cell-actions";
 import { useCellEditing } from "./cell-editing";
 import { CellEditor } from "./cell-editor";
+import { clearable } from "./lib/cell-clear";
 import { acceptsPaste } from "./lib/cell-clipboard";
 import { isEditable, type Direction } from "./lib/cell-navigation";
 import { UnconfirmedAnswer } from "./unconfirmed-answer";
@@ -143,11 +144,10 @@ export function GridCell({
     }
     if (!editable || event.altKey) return;
     if (event.key === "Delete" || event.key === "Backspace") {
-      // Clears without opening the editor, as a spreadsheet does. An
-      // AI cell with a record and no value (a verdict, an unconfirmed
-      // answer) is cleared too, so it is left to fill again.
+      // Clears without opening the editor, as a spreadsheet does. A
+      // held key repeats: one clear per press.
       event.preventDefault();
-      if (value || entry) void actions.write(row.id, column.key, "");
+      if (!event.repeat && clearable(column, row)) void actions.clear(row.id, column.key);
       return;
     }
     if (event.key === "Enter" || event.key === "F2") {
@@ -197,7 +197,13 @@ export function GridCell({
       style={{ width }}
     >
       {isEditing ? (
-        <CellEditor rowId={row.id} columnKey={column.key} initial={editing.editing!.initial} current={value} />
+        <CellEditor
+          rowId={row.id}
+          columnKey={column.key}
+          initial={editing.editing!.initial}
+          current={value}
+          clearable={clearable(column, row)}
+        />
       ) : column.kind === "webhook" ? (
         <WebhookCellState entry={row.states?.[column.key]} />
       ) : state?.state === "unverified" && state.unconfirmed ? (

@@ -258,6 +258,8 @@ export function SheetGrid({
         })();
       },
       write: (rowId, columnKey, value) => writeCell(rowId, columnKey, value, "typed"),
+      // The wire's clear is a blank value.
+      clear: (rowId, columnKey) => writeCell(rowId, columnKey, "", "clear"),
       focusNeighbour,
       deleteRow: (rowId, columnKey) => setConfirming({ rowId, columnKey, busy: false }),
       openDetails: (rowId, columnKey) => details?.show({ rowId, columnKey }),
@@ -344,7 +346,7 @@ export function SheetGrid({
         <CellActionsContext.Provider value={actions}>
           <CellEditingContext.Provider value={cellEditing}>
             {actions ? (
-              <RowContextMenu columns={columns} actions={actions}>
+              <RowContextMenu columns={columns} rows={rows} actions={actions}>
                 {body}
               </RowContextMenu>
             ) : (

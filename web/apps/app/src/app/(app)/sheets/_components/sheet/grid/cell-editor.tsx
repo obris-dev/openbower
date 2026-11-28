@@ -10,8 +10,9 @@ import { useCellEditing } from "./cell-editing";
  * commits and leaves focus on the cell; Escape closes with nothing
  * written; Tab commits and moves to the next editable cell (Shift+Tab
  * the previous); clicking away commits. A blank draft CLEARS the cell
- * (the write empties it; an AI cell is left to fill again); a draft
- * equal to the value is no write. A refusal on Enter keeps the editor
+ * (an AI cell is left to fill again) when the cell is `clearable`, and
+ * on one being filled closes with nothing written; a draft equal to
+ * the value is no write. A refusal on Enter keeps the editor
  * open with the draft, the sheet's toast saying why, so the value
  * can be fixed in place; a refusal on the way out closes it, and the
  * cell keeps what it had. An editor that is unmounted without a word
@@ -26,11 +27,15 @@ export function CellEditor({
   columnKey,
   initial,
   current,
+  clearable,
 }: {
   rowId: string;
   columnKey: string;
   initial: string;
   current: string;
+  /** Whether a blank draft may clear the cell (`clearable`, read off
+   * the cell as the editor renders). */
+  clearable: boolean;
 }) {
   const actions = useCellActions();
   const editing = useCellEditing();
@@ -83,9 +88,12 @@ export function CellEditor({
   async function commit(): Promise<boolean> {
     if (settledRef.current || busyRef.current || !actions) return false;
     if (draft.trim() === current.trim()) return true;
+    const blank = draft.trim() === "";
+    // A cell that cannot be cleared (being filled) keeps its value: the
+    // editor closes with nothing written.
+    if (blank && !clearable) return true;
     busyRef.current = true;
-    // A blank draft goes as the clear it is, never as its whitespace.
-    const outcome = await actions.write(rowId, columnKey, draft.trim() === "" ? "" : draft);
+    const outcome = blank ? await actions.clear(rowId, columnKey) : await actions.write(rowId, columnKey, draft);
     busyRef.current = false;
     return outcome.ok;
   }

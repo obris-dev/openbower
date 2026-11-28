@@ -61,6 +61,13 @@ import { AddRowsBar } from "./add-rows-bar";
 import { CellDetailsPanel, useCellDetails } from "./cell-details";
 import { AutofillControl } from "./autofill-control";
 
+// The refusal toast's title names the act the person took.
+const REFUSED_TITLE: Record<WriteHow, string> = {
+  paste: "Paste refused",
+  typed: "Edit refused",
+  clear: "Clear refused",
+};
+
 /** The sheet, full-bleed under the shell's chrome in three bands, five
  * on a log: one slim toolbar (click-to-rename title left; the actions
  * right: Autofill, a log's Edit signal, then the menu, whose Add column
@@ -399,7 +406,7 @@ export function Sheet({
   async function writeCells(rowId: string, data: Record<string, string>, how: WriteHow) {
     const outcome = await setCells(rowId, data);
     if (!outcome.ok) {
-      const title = how === "paste" ? "Paste refused" : "Edit refused";
+      const title = REFUSED_TITLE[how];
       if (outcome.detail) toast.error(outcome.detail, outcome.refused ? title : undefined);
       return outcome;
     }
