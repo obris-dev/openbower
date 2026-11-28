@@ -1,9 +1,10 @@
 """The one writer of SheetCellState: what a writer made of each cell.
 
-In production only the SheetService's landing calls this module,
-inside the same transaction as the value write, so a sheet row and its
+In production only the SheetService calls this module: its landing,
+inside the same transaction as the value write, and its clear, inside
+the same transaction as the value's removal, so a sheet row and its
 truth can never be written apart. The purges are the owners' (a
-sheet's, a column's, a row's).
+sheet's, a column's, a row's, and a person's clear of a row's cells).
 
 A record exists for every cell a landing has RESOLVED (a run's, or a
 person's own write on a workflow column), filled ones
@@ -16,7 +17,9 @@ fills' records, which is a read-time replay this module exists to
 have no part of.
 
 So this module has exactly two jobs: write a row's states at the
-landing, and purge what a deleted sheet, column or row recorded.
+landing, and purge what a deleted sheet, column or row recorded, or
+what a person cleared (a cell with no record reads as never attempted,
+so a fill reaches it again).
 
 Not account-scoped: the worker is a trusted process serving every
 account's fills, and every caller has already resolved its parent

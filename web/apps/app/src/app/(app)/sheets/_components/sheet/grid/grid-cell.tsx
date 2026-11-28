@@ -77,8 +77,9 @@ function Value({ column, value }: { column: SheetColumn; value: string }) {
  * element are how that menu learns which cell was pressed. On a grid
  * that can write, a cell is also where typing lands: a printable key
  * opens the cell's editor with that character (typing replaces),
- * Enter, F2 or a double-click opens it on the value, the arrows move
- * between cells and Tab between editable ones. */
+ * Enter, F2 or a double-click opens it on the value, Delete or
+ * Backspace clears it when it is `clearable`, the arrows move between
+ * cells and Tab between editable ones. */
 export function GridCell({
   column,
   row,

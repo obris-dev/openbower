@@ -1,6 +1,8 @@
 """A person setting cells on a row: the values replace what is there,
-the type refuses what does not fit, a hand-filled AI cell is recorded
-as the person's and completes the barriers waiting on it.
+the type refuses what does not fit, a blank clears its cell (the value
+and its record go, so it reads as never attempted), and a hand-filled
+AI cell is recorded as the person's and completes the barriers waiting
+on it.
 
 Run: DJANGO_ENV=test uv run python manage.py test sheets.tests.test_set_cells
 """

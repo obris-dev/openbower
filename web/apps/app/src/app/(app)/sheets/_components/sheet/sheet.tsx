@@ -396,13 +396,14 @@ export function Sheet({
     return null;
   }
 
-  // A value reaching a cell, pasted or typed: the row swaps in on
-  // success (the hook's job); a refusal is the server's sentence
-  // under a title naming the act, tier c (an outcome, no form to
-  // attach it to); a failure that judged nothing is the generic
-  // sentence bare, like every other mutation's; and no sentence is
-  // the page leaving for login. A person's value on an AI column
-  // counts as filled, so the tracker's totals re-read.
+  // A value reaching a cell, pasted, typed or cleared (a blank): the
+  // row swaps in on success (the hook's job); a refusal is the
+  // server's sentence under a title naming the act, tier c (an
+  // outcome, no form to attach it to); a failure that judged nothing
+  // is the generic sentence bare, like every other mutation's; and no
+  // sentence is the page leaving for login. A person's value on an AI
+  // column counts as filled and a clear leaves it to fill, so the
+  // tracker's totals re-read.
   async function writeCells(rowId: string, data: Record<string, string>, how: WriteHow) {
     const outcome = await setCells(rowId, data);
     if (!outcome.ok) {

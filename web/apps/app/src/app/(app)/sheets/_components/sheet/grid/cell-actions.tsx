@@ -12,8 +12,8 @@ export type WriteHow = "paste" | "typed" | "clear";
 
 /** The verbs a cell answers to, by row and column: the ones the
  * right-click menu offers, reached from the keyboard on a focused
- * cell, plus the typed write, the moves between cells and the details
- * panel. Provided
+ * cell, plus the typed write, the clear, the moves between cells and
+ * the details panel. Provided
  * once by the orchestrator so a cell three levels down does not carry
  * them as props. Absent (null) on a grid that cannot write, where a
  * cell binds nothing. */
