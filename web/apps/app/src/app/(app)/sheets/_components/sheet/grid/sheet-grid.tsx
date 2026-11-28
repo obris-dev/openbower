@@ -3,7 +3,7 @@
 import { DndContext, closestCenter, type DragEndEvent, type Modifier } from "@dnd-kit/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ConfirmDialog } from "@bower/ui";
-import type { ColumnType, SheetColumn, RenderableSheetRow, WebhookColumn } from "@bower/api";
+import type { AiColumn, ColumnType, SheetColumn, RenderableSheetRow, WebhookColumn } from "@bower/api";
 
 import { ConfirmDelete } from "../../../../_components/confirm-delete";
 import type { AddColumnKind } from "../add-column";
@@ -23,6 +23,7 @@ import { GUTTER_WIDTH } from "./lib/column-sizing";
 import { clampDragX } from "./lib/drag-bounds";
 import { orderAfterDrag } from "./lib/drag-order";
 import { RowContextMenu } from "./row-context-menu";
+import { columnFill } from "./column-fill";
 import { TrackerRow, type SheetFills } from "./tracker-row";
 import { useCellClipboard } from "./use-cell-clipboard";
 import { useColumnSensors } from "./use-column-sensors";
@@ -54,6 +55,7 @@ export function SheetGrid({
   onRenameColumn,
   onDeleteColumn,
   onEditWebhook,
+  onEditAi,
   pendingColumn,
   onNamePending,
   onSetCells,
@@ -101,6 +103,8 @@ export function SheetGrid({
   onDeleteColumn?: (column: SheetColumn) => Promise<ColumnOutcome>;
   /** Reopens the Send webhook drawer on an existing webhook column. */
   onEditWebhook?: (column: WebhookColumn) => void;
+  /** Opens the AI column's agent: editable when it is the column's own. */
+  onEditAi?: (column: AiColumn) => void;
   fills?: SheetFills;
   onAddColumn?: (kind: AddColumnKind) => void;
 }) {
@@ -254,6 +258,8 @@ export function SheetGrid({
         })();
       },
       write: (rowId, columnKey, value) => writeCell(rowId, columnKey, value, "typed"),
+      // The wire's clear is a blank value.
+      clear: (rowId, columnKey) => writeCell(rowId, columnKey, "", "clear"),
       focusNeighbour,
       deleteRow: (rowId, columnKey) => setConfirming({ rowId, columnKey, busy: false }),
       openDetails: (rowId, columnKey) => details?.show({ rowId, columnKey }),
@@ -316,6 +322,8 @@ export function SheetGrid({
           onRenameColumn={onRenameColumn}
           onDeleteColumn={onDeleteColumn}
           onEditWebhook={onEditWebhook}
+          onEditAi={onEditAi}
+          fillOf={tracker && ((column) => columnFill(column, tracker))}
           pendingColumn={pendingColumn}
           onNamePending={onNamePending}
           onAddColumn={onAddColumn}
@@ -338,7 +346,7 @@ export function SheetGrid({
         <CellActionsContext.Provider value={actions}>
           <CellEditingContext.Provider value={cellEditing}>
             {actions ? (
-              <RowContextMenu columns={columns} actions={actions}>
+              <RowContextMenu columns={columns} rows={rows} actions={actions}>
                 {body}
               </RowContextMenu>
             ) : (

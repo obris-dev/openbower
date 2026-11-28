@@ -2,11 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@bower/ui";
-import type { SheetColumn } from "@bower/api";
+import type { RenderableSheetRow, SheetColumn } from "@bower/api";
 
 import { hasDetails, VIEW_DETAILS } from "../cell-details";
 import { acceptsPaste, holdsValue } from "./lib/cell-clipboard";
-import { shortcutLabel } from "./lib/shortcut-label";
+import { clearable } from "./lib/cell-clear";
+import { clearShortcutLabel, shortcutLabel } from "./lib/shortcut-label";
 import type { CellActions } from "./cell-actions";
 
 /** Where a press landed: the row, and the column when it landed on a
@@ -22,7 +23,8 @@ const MENU_KEY_INSET = 6;
 /** The right-click menu over the body: ONE menu for every row, which
  * reads the cell the press landed on off the element's marks and
  * offers that cell's verbs. Copy and Paste need a column that holds a
- * value; Delete row needs only the row. The keyboard reaches it too:
+ * value; Clear cell needs a cell that is `clearable` (it empties it;
+ * an AI cell is left to fill again); Delete row needs only the row. The keyboard reaches it too:
  * Shift+F10 and the Menu key on a focused cell open it at that cell.
  * Not every browser turns those keys into the context-menu event
  * itself (none does on a Mac), so the trigger fires that event at the
@@ -33,10 +35,12 @@ const MENU_KEY_INSET = 6;
  * the row of an earlier press. */
 export function RowContextMenu({
   columns,
+  rows,
   actions,
   children,
 }: {
   columns: SheetColumn[];
+  rows: RenderableSheetRow[];
   actions: CellActions;
   children: ReactNode;
 }) {
@@ -44,6 +48,8 @@ export function RowContextMenu({
   const column = target?.columnKey ? columns.find((entry) => entry.key === target.columnKey) : undefined;
   const copyable = column !== undefined && holdsValue(column);
   const pasteable = column !== undefined && acceptsPaste(column);
+  const row = target ? rows.find((entry) => entry.id === target.rowId) : undefined;
+  const canClear = column !== undefined && row !== undefined && clearable(column, row);
   const detailable = column !== undefined && hasDetails(column);
 
   function aim(pressed: EventTarget | null): boolean {
@@ -100,6 +106,13 @@ export function RowContextMenu({
           onSelect={() => target?.columnKey && actions.paste(target.rowId, target.columnKey)}
         >
           Paste
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!canClear}
+          shortcut={clearShortcutLabel(navigator.platform)}
+          onSelect={() => target?.columnKey && void actions.clear(target.rowId, target.columnKey)}
+        >
+          Clear cell
         </ContextMenuItem>
         <ContextMenuItem
           disabled={!detailable}

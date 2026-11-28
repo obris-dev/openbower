@@ -9,15 +9,17 @@ import { useCellEditing } from "./cell-editing";
  * cell starts editing (so autoFocus lands), holding the draft. Enter
  * commits and leaves focus on the cell; Escape closes with nothing
  * written; Tab commits and moves to the next editable cell (Shift+Tab
- * the previous); clicking away commits. A blank draft, or one equal
- * to the value, is a cancel: the write would refuse a blank, and an
- * unchanged value is no write. A refusal on Enter keeps the editor
+ * the previous); clicking away commits. A blank draft CLEARS the cell
+ * (an AI cell is left to fill again) when the cell is `clearable`, and
+ * on one being filled closes with nothing written; a draft equal to
+ * the value is no write. A refusal on Enter keeps the editor
  * open with the draft, the sheet's toast saying why, so the value
  * can be fixed in place; a refusal on the way out closes it, and the
  * cell keeps what it had. An editor that is unmounted without a word
  * (its row scrolled out of the virtual window) settles itself: React
  * delivers no blur to an unmounting input, so the draft is committed
- * from the cleanup. Every close names this cell, so a close that
+ * from the cleanup, unless it is blank (a clear takes a gesture: Enter,
+ * Tab or clicking away). Every close names this cell, so a close that
  * arrives late (a write answering after another cell opened) leaves
  * that cell's editor alone. */
 export function CellEditor({
@@ -25,11 +27,15 @@ export function CellEditor({
   columnKey,
   initial,
   current,
+  clearable,
 }: {
   rowId: string;
   columnKey: string;
   initial: string;
   current: string;
+  /** Whether a blank draft may clear the cell (`clearable`, read off
+   * the cell as the editor renders). */
+  clearable: boolean;
 }) {
   const actions = useCellActions();
   const editing = useCellEditing();
@@ -69,8 +75,10 @@ export function CellEditor({
         pendingSettleRef.current = null;
         if (settledRef.current) return;
         settledRef.current = true;
+        // Never a clear: the person made no gesture (the row scrolled
+        // away), and emptying a cell is one.
         const value = draftRef.current.trim();
-        if (value && value !== current && actions) void actions.write(rowId, columnKey, draftRef.current);
+        if (value !== "" && value !== current.trim() && actions) void actions.write(rowId, columnKey, draftRef.current);
         editing?.done({ rowId, columnKey });
       }, 0);
     };
@@ -79,10 +87,13 @@ export function CellEditor({
 
   async function commit(): Promise<boolean> {
     if (settledRef.current || busyRef.current || !actions) return false;
-    const value = draft.trim();
-    if (!value || value === current) return true;
+    if (draft.trim() === current.trim()) return true;
+    const blank = draft.trim() === "";
+    // A cell that cannot be cleared (being filled) keeps its value: the
+    // editor closes with nothing written.
+    if (blank && !clearable) return true;
     busyRef.current = true;
-    const outcome = await actions.write(rowId, columnKey, draft);
+    const outcome = blank ? await actions.clear(rowId, columnKey) : await actions.write(rowId, columnKey, draft);
     busyRef.current = false;
     return outcome.ok;
   }

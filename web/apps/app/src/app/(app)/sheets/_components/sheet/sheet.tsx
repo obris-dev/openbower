@@ -26,6 +26,8 @@ import {
   postColumnFill,
   sheetVerbs,
   SHEET_KIND,
+  type AgentConfig,
+  type AiColumn,
   type SheetColumn,
   type WebhookColumn,
   webRoutes,
@@ -42,7 +44,7 @@ import { EDIT_SIGNAL_ACTION, ReconnectDialog, SignalBanner, SignalMarker } from 
 import { ensureOk, redirectIfUnauthenticated } from "@/lib/ensure-ok";
 import { ADD_COLUMN_LABEL, AddColumnActionItems, type AddColumnKind } from "./add-column";
 import { focusCell, isEditable, menuButtonId, SheetGrid, type WriteHow } from "./grid";
-import { UseAiDrawer, type AiColumnSubmission } from "./use-ai";
+import { EditAiDrawer, UseAiDrawer, type AiColumnSubmission } from "./use-ai";
 import { SendWebhookDrawer } from "./send-webhook";
 import { AddRowsDrawer } from "./add-rows-drawer";
 import { downloadSheetCsv } from "./export";
@@ -58,6 +60,13 @@ import { toBody } from "./lib/row-selection";
 import { AddRowsBar } from "./add-rows-bar";
 import { CellDetailsPanel, useCellDetails } from "./cell-details";
 import { AutofillControl } from "./autofill-control";
+
+// The refusal toast's title names the act the person took.
+const REFUSED_TITLE: Record<WriteHow, string> = {
+  paste: "Paste refused",
+  typed: "Edit refused",
+  clear: "Clear refused",
+};
 
 /** The sheet, full-bleed under the shell's chrome in three bands, five
  * on a log: one slim toolbar (click-to-rename title left; the actions
@@ -166,9 +175,9 @@ export function Sheet({
   // Add column menu), so half-open states are unrepresentable and the
   // two drawers (the AI column, the Send webhook column) can never be
   // open together.
-  const [openDrawer, setOpenDrawer] = useState<{ kind: "ai" } | { kind: "webhook"; column: SheetColumn | null } | null>(
-    null,
-  );
+  const [openDrawer, setOpenDrawer] = useState<
+    { kind: "ai" } | { kind: "edit-ai"; column: AiColumn } | { kind: "webhook"; column: SheetColumn | null } | null
+  >(null);
   const [addRowsOpen, setAddRowsOpen] = useState(false);
 
   // A cell whose row's run had a degraded web search composes the
@@ -193,18 +202,21 @@ export function Sheet({
     };
   }, [providerNeeded, searchProvider]);
 
-  // Rows re-read when a live run progressed (attempted moved), on
-  // first sight of one, and once on the last-live-to-terminal edge:
-  // the poll ships LIVE runs only, so a run finishing IS the live set
-  // shrinking, and cells written between polls land in that final
-  // read. The summaries ride the signature so a status flip with no
-  // counter movement still lands. Terminal history on mount triggers
-  // nothing: the server rendered those rows fresh.
+  // Rows re-read when live work progressed (a run's attempted or a
+  // column's filled or in-progress count moved), on first sight of it,
+  // and once on the last-live-to-quiet edge, so cells written between
+  // polls land in that final read. Live work is a live fill run OR a
+  // column with rows in progress from any lane (an autofill has no
+  // run). Terminal history on mount triggers nothing: the server
+  // rendered those rows fresh.
   const runsSignature = [
     ...fill.runs.map((run) => `${run.id}:${run.counters.attempted}`),
-    ...fill.summaries.map((summary) => `${summary.column_key}:${summary.current_fill_id}:${summary.current_status}`),
+    ...fill.summaries.map(
+      (summary) =>
+        `${summary.column_key}:${summary.current_fill_id}:${summary.current_status}:${summary.filled}:${summary.pending}`,
+    ),
   ].join(" ");
-  const anyLive = fill.runs.length > 0;
+  const anyLive = fill.runs.length > 0 || fill.summaries.some((summary) => summary.pending > 0);
   const prevRunsRef = useRef<{ signature: string; live: boolean } | null>(null);
   useEffect(() => {
     if (!runsSignature) return;
@@ -214,13 +226,14 @@ export function Sheet({
     if ((anyLive && progressed) || (prev !== null && prev.live && !anyLive)) void refreshLoaded();
   }, [runsSignature, anyLive, refreshLoaded]);
 
-  // Pending cells no fill reports (an autofill on arrived rows, a
-  // webhook waiting for its window) re-read on their own schedule,
-  // backing off while the pending set holds still and restarting when
-  // it moves; a live fill's poll already re-reads, so this stands down
-  // while one runs. Stops when nothing reads pending. Each re-read
-  // also takes the column summaries (one idle read of the fills page),
-  // so a header's "filling" count moves with the cells it counts.
+  // Pending cells the fills poll does not count (a webhook waiting for
+  // its window) re-read on their own schedule, backing off while the
+  // pending set holds still and restarting when it moves. The fills
+  // poll is live while any column has rows in progress, a fill's or an
+  // autofill's, and re-reads the rows as they move, so this stands down
+  // while it is. Stops when nothing reads pending. Each re-read also
+  // takes the column summaries (one idle read of the fills page), so the
+  // tracker moves with the cells it counts.
   // A read that keeps failing is surfaced the way the fill poll's is
   // (one line, the cells holding still), never swallowed: a cell would
   // otherwise shimmer with no sign the page has lost the server.
@@ -293,6 +306,11 @@ export function Sheet({
     addColumnInvokerRef.current = document.getElementById(menuButtonId(column.key));
     setOpenDrawer({ kind: "webhook", column });
   }
+  // An AI column's agent, opened from its column menu or its fill cell.
+  function openEditAi(column: AiColumn) {
+    addColumnInvokerRef.current = document.getElementById(menuButtonId(column.key));
+    setOpenDrawer({ kind: "edit-ai", column });
+  }
   function closeAddColumn() {
     setOpenDrawer(null);
     addColumnInvokerRef.current?.focus();
@@ -320,6 +338,14 @@ export function Sheet({
 
   async function saveWebhookColumn(key: string, body: WebhookColumnPatchBody): Promise<ColumnOutcome> {
     const outcome = await columns.saveWebhook(key, body);
+    if (outcome.ok) closeAddColumn();
+    return outcome;
+  }
+
+  // The agent row changes, not the sheet: the drawer closes, and the
+  // fills read picks up nothing new until a run reads the agent.
+  async function saveAiColumn(key: string, config: AgentConfig): Promise<ColumnOutcome> {
+    const outcome = await columns.saveAi(key, config);
     if (outcome.ok) closeAddColumn();
     return outcome;
   }
@@ -370,17 +396,18 @@ export function Sheet({
     return null;
   }
 
-  // A value reaching a cell, pasted or typed: the row swaps in on
-  // success (the hook's job); a refusal is the server's sentence
-  // under a title naming the act, tier c (an outcome, no form to
-  // attach it to); a failure that judged nothing is the generic
-  // sentence bare, like every other mutation's; and no sentence is
-  // the page leaving for login. A person's value on an AI column
-  // counts as filled, so the tracker's totals re-read.
+  // A value reaching a cell, pasted, typed or cleared (a blank): the
+  // row swaps in on success (the hook's job); a refusal is the
+  // server's sentence under a title naming the act, tier c (an
+  // outcome, no form to attach it to); a failure that judged nothing
+  // is the generic sentence bare, like every other mutation's; and no
+  // sentence is the page leaving for login. A person's value on an AI
+  // column counts as filled and a clear leaves it to fill, so the
+  // tracker's totals re-read.
   async function writeCells(rowId: string, data: Record<string, string>, how: WriteHow) {
     const outcome = await setCells(rowId, data);
     if (!outcome.ok) {
-      const title = how === "paste" ? "Paste refused" : "Edit refused";
+      const title = REFUSED_TITLE[how];
       if (outcome.detail) toast.error(outcome.detail, outcome.refused ? title : undefined);
       return outcome;
     }
@@ -607,6 +634,14 @@ export function Sheet({
         columns={detail.columns}
         onSubmit={submitAiColumn}
       />
+      <EditAiDrawer
+        open={openDrawer?.kind === "edit-ai"}
+        column={openDrawer?.kind === "edit-ai" ? openDrawer.column : null}
+        onClose={closeAddColumn}
+        onSave={saveAiColumn}
+        sheetId={detail.id}
+        columns={detail.columns}
+      />
       <SendWebhookDrawer
         open={openDrawer?.kind === "webhook"}
         column={openDrawer?.kind === "webhook" ? openDrawer.column : null}
@@ -659,7 +694,6 @@ export function Sheet({
             searchProvider={searchProvider}
             details={details}
             fills={{
-              sheetId: detail.id,
               runs: fill.runs,
               summaries: fill.summaries,
               pollTrouble,
@@ -673,6 +707,7 @@ export function Sheet({
             onRenameColumn={columns.rename}
             onDeleteColumn={removeColumn}
             onEditWebhook={openEditWebhook}
+            onEditAi={openEditAi}
             pendingColumn={columns.pendingColumn}
             onNamePending={(label) => void columns.namePending(label)}
             onSetCells={writeCells}

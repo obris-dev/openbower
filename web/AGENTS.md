@@ -133,8 +133,17 @@ violation shipped once and got caught).
   it on any cell, and Escape or its own button closes it, focus back
   on the cell. Use answer, in the panel, is the third write path
   through PATCH row cells: an unverified cell's unconfirmed answer
-  written as the person's own value. A URL or email cell's link is its
-  icon alone, so its text selects and edits like any cell's. The
+  written as the person's own value. A CLEAR is the fourth, a blank
+  value for the cell: Delete or Backspace on a focused cell (one per
+  press, never a held key's repeats), Clear cell in the right-click
+  menu, or an edit committed blank, all through the one
+  `CellActions.clear` and the one `clearable` predicate
+  (`grid/lib/cell-clear`): a column a person writes, something there to
+  clear (a value, or an AI cell's record without one), and never a cell
+  being filled, since the open run would land into it. An editor that
+  unmounts without a gesture never clears, and whitespace alone is a
+  clear when typed and nothing to paste. A URL or email cell's link is
+  its icon alone, so its text selects and edits like any cell's. The
   add-rows bar (`sheet/add-rows-bar`, "Add [10] more rows", a line
   under the grid once the end is loaded, not a row of it) is the one
   shipped surface that posts rows: blank ones, to be typed into, which
@@ -250,9 +259,10 @@ per action across the product, so a person learns the vocabulary once.
 - **Delete** destroys an object (Delete sheet, Delete agent, Delete
   column, Delete destination); **Remove** takes a part away from a
   parent and leaves it existing elsewhere. **Revoke** is a key's own
-  verb. The confirm ritual asks a {verb} + {noun} question ("Revoke this
-  key?"), says the consequence in one line, and offers Cancel beside the
-  one-word verb.
+  verb. **Clear** empties a cell and leaves the cell (Clear cell), with
+  no confirm: it reaches one cell. The confirm ritual asks a {verb} +
+  {noun} question ("Revoke this key?"), says the consequence in one
+  line, and offers Cancel beside the one-word verb.
 - **Save** persists an edit of something that already exists, alone
   inside a drawer ("Save"), with a noun only where the context is gone.
   **Done** closes a drawer whose choices apply as unsaved changes to the

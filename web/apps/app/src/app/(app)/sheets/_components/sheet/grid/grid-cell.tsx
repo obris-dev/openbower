@@ -15,6 +15,7 @@ import { WebhookCellState } from "../send-webhook";
 import { useCellActions } from "./cell-actions";
 import { useCellEditing } from "./cell-editing";
 import { CellEditor } from "./cell-editor";
+import { clearable } from "./lib/cell-clear";
 import { acceptsPaste } from "./lib/cell-clipboard";
 import { isEditable, type Direction } from "./lib/cell-navigation";
 import { UnconfirmedAnswer } from "./unconfirmed-answer";
@@ -76,8 +77,9 @@ function Value({ column, value }: { column: SheetColumn; value: string }) {
  * element are how that menu learns which cell was pressed. On a grid
  * that can write, a cell is also where typing lands: a printable key
  * opens the cell's editor with that character (typing replaces),
- * Enter, F2 or a double-click opens it on the value, the arrows move
- * between cells and Tab between editable ones. */
+ * Enter, F2 or a double-click opens it on the value, Delete or
+ * Backspace clears it when it is `clearable`, the arrows move between
+ * cells and Tab between editable ones. */
 export function GridCell({
   column,
   row,
@@ -142,6 +144,13 @@ export function GridCell({
       return;
     }
     if (!editable || event.altKey) return;
+    if (event.key === "Delete" || event.key === "Backspace") {
+      // Clears without opening the editor, as a spreadsheet does. A
+      // held key repeats: one clear per press.
+      event.preventDefault();
+      if (!event.repeat && clearable(column, row)) void actions.clear(row.id, column.key);
+      return;
+    }
     if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
       editing.start({ rowId: row.id, columnKey: column.key, initial: value });
@@ -189,7 +198,13 @@ export function GridCell({
       style={{ width }}
     >
       {isEditing ? (
-        <CellEditor rowId={row.id} columnKey={column.key} initial={editing.editing!.initial} current={value} />
+        <CellEditor
+          rowId={row.id}
+          columnKey={column.key}
+          initial={editing.editing!.initial}
+          current={value}
+          clearable={clearable(column, row)}
+        />
       ) : column.kind === "webhook" ? (
         <WebhookCellState entry={row.states?.[column.key]} />
       ) : state?.state === "unverified" && state.unconfirmed ? (

@@ -1,6 +1,8 @@
 """A person setting cells on a row: the values replace what is there,
-the type refuses what does not fit, a hand-filled AI cell is recorded
-as the person's and completes the barriers waiting on it.
+the type refuses what does not fit, a blank clears its cell (the value
+and its record go, so it reads as never attempted), and a hand-filled
+AI cell is recorded as the person's and completes the barriers waiting
+on it.
 
 Run: DJANGO_ENV=test uv run python manage.py test sheets.tests.test_set_cells
 """
@@ -25,7 +27,16 @@ from ..nodes.entry import Entry
 from ..operations.set_cells import SetCellsOperation
 from ..services import cell_truth
 from ..services.ai_columns import AiColumnService
-from ..services.sheets import CellBlank, CellColumnUnknown, CellNotWritable, CellTypeRefused, RowNotFound, SheetService
+from ..services.cell_states import CellStateService
+from ..services.fills import FillService
+from ..services.sheets import (
+    CellColumnUnknown,
+    CellImmutable,
+    CellNotWritable,
+    CellTypeRefused,
+    RowNotFound,
+    SheetService,
+)
 from ..services.webhook_columns import WebhookColumnService
 from ..services.workflow_reactions import WorkflowReactions
 from ..services.workflows import WorkflowService
@@ -89,13 +100,108 @@ class SetCellsTests(TestCase):
         self.row.refresh_from_db()
         self.assertEqual(self.row.data, {"company": "acme.com", "employees": "10"})
 
-    def test_a_blank_an_unknown_column_and_a_gone_row_are_refused(self):
-        with self.assertRaises(CellBlank):
-            self.set_cells({"company": "   "})
+    def test_an_unknown_column_and_a_gone_row_are_refused(self):
         with self.assertRaises(CellColumnUnknown):
             self.set_cells({"revenue": "1"})
         with self.assertRaises(RowNotFound):
             self.set_cells({"company": "Acme"}, row_id=new_ulid())
+
+    def test_a_blank_clears_the_cell_beside_a_value(self):
+        report = self.set_cells({"company": "Acme Holdings", "employees": "  "})
+        self.assertEqual(report.row.data, {"company": "Acme Holdings"})
+        self.row.refresh_from_db()
+        self.assertEqual(self.row.data, {"company": "Acme Holdings"})
+
+    def test_a_cleared_ai_cell_is_left_to_fill_and_nothing_runs_it(self):
+        self.add_ai_column()
+        self.set_cells({"answer": "Widgets"})
+        cells = CellStateService(account_id=ACCOUNT)
+        row_id = str(self.row.id)
+        attempted = cells.attempted_row_ids(str(self.sheet.id), row_ids=[row_id], column_keys=["answer"])
+        self.assertEqual(attempted, {row_id})
+        runs_before = NodeRun.objects.count()
+        report = self.set_cells({"answer": ""})
+        self.assertNotIn("answer", report.row.data)
+        # FAILS if the record outlives the value: the row would read as
+        # attempted and no fill would ever reach the cell again.
+        self.assertFalse(SheetCellState.objects.filter(row_id=row_id, column_key="answer").exists())
+        self.assertEqual(cells.attempted_row_ids(str(self.sheet.id), row_ids=[row_id], column_keys=["answer"]), set())
+        # A clear asks for nothing: the person asks for the run.
+        self.assertEqual((report.queued, NodeRun.objects.count()), (0, runs_before))
+
+    def test_a_clear_of_an_empty_cell_is_harmless(self):
+        stamped = self.other.updated_at
+        report = self.set_cells({"employees": ""}, row_id=str(self.other.id))
+        self.assertEqual(report.row.data, {"company": "example.io"})
+        self.other.refresh_from_db()
+        self.assertEqual(self.other.updated_at, stamped)
+
+    def test_a_clear_stamps_the_row(self):
+        stamped = self.row.updated_at
+        self.set_cells({"employees": ""})
+        self.row.refresh_from_db()
+        self.assertGreater(self.row.updated_at, stamped)
+
+    def test_a_clear_beside_a_refused_value_writes_neither(self):
+        # The clear runs first in the same transaction: FAILS if a later
+        # refusal does not roll it back.
+        with self.assertRaises(CellTypeRefused):
+            self.set_cells({"company": "", "employees": "lots"})
+        self.row.refresh_from_db()
+        self.assertEqual(self.row.data, {"company": "acme.com", "employees": "10"})
+
+    def test_a_record_without_a_value_is_cleared(self):
+        # An unverified cell: the record holds the dropped answer, the row
+        # holds nothing. Clearing it leaves the cell never attempted.
+        self.add_ai_column()
+        row_id = str(self.row.id)
+        cell_truth.write(
+            account_id=ACCOUNT,
+            sheet_id=str(self.sheet.id),
+            row_id=row_id,
+            fill_run_id=new_ulid(),
+            states={"answer": StoredCellState.UNVERIFIED},
+            tools={},
+            source=CellSource.NODE,
+        )
+        self.set_cells({"answer": ""})
+        self.assertFalse(SheetCellState.objects.filter(row_id=row_id, column_key="answer").exists())
+
+    def test_a_cleared_cell_drops_out_of_the_row_states(self):
+        # What the PATCH answers with: the view reads the row's states
+        # through this reader after the write.
+        # A blank verdict: the wire carries no state for a filled cell.
+        self.add_ai_column()
+        cell_truth.write(
+            account_id=ACCOUNT,
+            sheet_id=str(self.sheet.id),
+            row_id=str(self.row.id),
+            fill_run_id=new_ulid(),
+            states={"answer": StoredCellState.NO_EVIDENCE},
+            tools={},
+            source=CellSource.NODE,
+        )
+        fills = FillService(account_id=ACCOUNT)
+        self.assertIn("answer", fills.cell_states_for_rows(self.sheet, [self.row]).get(str(self.row.id), {}))
+        report = self.set_cells({"answer": ""})
+        self.assertNotIn("answer", fills.cell_states_for_rows(self.sheet, [report.row]).get(str(self.row.id), {}))
+
+    def test_a_clear_on_an_immutable_column_is_refused(self):
+        sheet = self.sheets.create(
+            owner_id=USER,
+            label="Pushed",
+            columns=[{"kind": "plain", "key": "company", "label": "Company", "type": "text", "immutable": True}],
+            origin="manual",
+        )
+        (row,) = self.sheets.add_rows(sheet, rows_without_external_ids([{"company": "acme.com"}]))
+        with self.assertRaises(CellImmutable):
+            SetCellsOperation(account_id=ACCOUNT, target_sheet=sheet, row_id=str(row.id), cells={"company": ""}).run()
+        row.refresh_from_db()
+        self.assertEqual(row.data, {"company": "acme.com"})
+
+    def test_a_clear_only_body_on_a_gone_row_is_not_found(self):
+        with self.assertRaises(RowNotFound):
+            self.set_cells({"company": ""}, row_id=new_ulid())
 
     def test_a_webhook_column_takes_no_value(self):
         self.add_ai_column()

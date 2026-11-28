@@ -196,6 +196,9 @@ class FillErrorCode(StrEnum):
     COLUMNS_FULL = "columns_full"
     PROVIDER_RETIRED = "provider_retired"
     MODEL_UNRUNNABLE = "model_unrunnable"
+    # The column runs a saved agent, which only the agent builder edits
+    # (it may fill other sheets too) (409).
+    AGENT_SAVED = "agent_saved"
 
 
 # A person's cell write's refusals, its own lane (one row's cells,
@@ -210,8 +213,6 @@ class CellErrorCode(StrEnum):
     # A column that holds no value a person can set (a Send column is
     # its send state).
     COLUMN_NOT_WRITABLE = "column_not_writable"
-    # A blank value: nothing to write.
-    CELL_BLANK = "cell_blank"
     # A key the sheet has no column for: named in the body, so a
     # refusal and not a missing resource.
     CELL_COLUMN_UNKNOWN = "cell_column_unknown"
