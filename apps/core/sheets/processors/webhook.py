@@ -155,7 +155,7 @@ class WebhookProcessor(NodeProcessor):
         retry parked to the next window) keeps the key, so its row is
         turned away here and re-reads the cells at its next attempt."""
         rows = list(batch.rows.values())
-        return self._queue_owed(batch.target_sheet, rows, batch.wait_keys, covered=batch.completed_at, now=now)
+        return self._queue_completed_since(batch.target_sheet, rows, batch.wait_keys, since=batch.completed_at, now=now)
 
     def _resolve(self, tasks: Sequence[NodeRun], *, flow: NodeRunFlow, now: datetime) -> _SendableBatch:
         """Resolve what the batch needs or end it: a paused column or a
@@ -366,22 +366,23 @@ class WebhookProcessor(NodeProcessor):
         wait_keys = self.wait_keys(target_sheet)
         if not wait_keys or not rows:
             return 0
-        covered = self._newest_run_at([str(row.id) for row in rows])
-        return self._queue_owed(target_sheet, rows, wait_keys, covered=covered, now=now, limit=limit)
+        since = self._newest_run_at([str(row.id) for row in rows])
+        return self._queue_completed_since(target_sheet, rows, wait_keys, since=since, now=now, limit=limit)
 
-    def _queue_owed(
+    def _queue_completed_since(
         self,
         target_sheet: Sheet,
         rows: Sequence[SheetRow],
         wait_keys: list[str],
         *,
-        covered: Mapping[str, datetime],
+        since: Mapping[str, datetime],
         now: datetime,
         limit: int = 0,
     ) -> int:
         """Queue a DEFERRED run, at the window, for every row complete for
-        `wait_keys` whose completion is newer than `covered` says the row
-        is already served to (a row absent from it is served to nothing).
+        `wait_keys` that completed after the time `since` names for it
+        (a row absent from it is owed any completion). Rows, not ids: a
+        run stores its queue position, which is the row's rank.
         One read of the cell records; an open run for a row keeps the
         open-run key, so the insert passes over it."""
         if not rows:
@@ -403,7 +404,7 @@ class WebhookProcessor(NodeProcessor):
             completed_at = completion_of(records.get(str(row.id), {}), wait_keys)
             if completed_at is None:
                 continue
-            served_to = covered.get(str(row.id))
+            served_to = since.get(str(row.id))
             if served_to is not None and served_to >= completed_at:
                 continue
             runs.append(
