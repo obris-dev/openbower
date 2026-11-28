@@ -69,8 +69,13 @@ class SetCellsOperation:
                 raise CellNotWritable(column_label=column.label)
             if column.immutable:
                 raise CellImmutable(column_label=column.label)
-        cleared = [key for key, value in self.cells.items() if not value.strip()]
-        writes: list[CellWrite] = [TypedWrite(key, value) for key, value in self.cells.items() if value.strip()]
+        cleared: list[str] = []
+        writes: list[CellWrite] = []
+        for key, value in self.cells.items():
+            if value.strip():
+                writes.append(TypedWrite(key, value))
+            else:
+                cleared.append(key)
         ctx = LandingContext(sheet_id=str(self.target_sheet.id), source=CellSource.MANUAL, fill_run_id=None)
         sheets = SheetService(account_id=self.account_id)
         with transaction.atomic():

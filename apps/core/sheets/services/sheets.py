@@ -930,7 +930,7 @@ class SheetService:
             removed = [key for key in keys if row.data.pop(key, None) is not None]
             if removed:
                 row.save(update_fields=["data", "updated_at"])
-            cell_truth.purge_cells(str(target.id), row_id=row_id, column_keys=keys)
+            cell_truth.purge_cells(str(target.id), row_id, keys)
 
     def delete_row(self, target: Sheet, row_id: str) -> None:
         """One row by id, through the rows delete. Raises RowNotFound
