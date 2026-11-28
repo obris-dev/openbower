@@ -22,7 +22,7 @@ ONE digest outside any transaction, settle by what came back."""
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import ClassVar, NamedTuple
 
@@ -136,12 +136,26 @@ class WebhookProcessor(NodeProcessor):
         # completes the row again queues a fresh run.
         dropped_result = WebhookRunResult(outcome=WebhookRunOutcome.INCOMPLETE)
         dropped = flow.settle_many(batch.incomplete, dropped_result.model_dump(), status=NodeRunStatus.ABANDONED)
-        held = BatchTally(dropped=dropped)
-        if not batch.sendable:
-            return held
-        sent = self._deliver(batch, now=now)
-        landed = self._settle(flow, batch, sent)
-        return held + landed
+        tally = BatchTally(dropped=dropped)
+        if batch.sendable:
+            sent = self._deliver(batch, now=now)
+            tally = tally + self._settle(flow, batch, sent)
+        self._requeue_changed(batch, now=now)
+        return tally
+
+    def _requeue_changed(self, batch: _SendableBatch, *, now: datetime) -> int:
+        """Judge the batch's rows again once its runs are closed. A landing
+        that completed one of them while the batch held its run found that
+        run open, so the open-run key turned its fresh run away, and
+        nothing else will offer it: the landing's advance has already run.
+        Each row is judged against what its run CARRIED (the completion it
+        sent, none for a dropped row), never against when the run was
+        queued: a completion that landed before the batch read the row
+        rode the send, and must not open a second one. A run still open (a
+        retry parked to the next window) keeps the key, so its row is
+        turned away here and re-reads the cells at its next attempt."""
+        rows = list(batch.rows.values())
+        return self._queue_owed(batch.target_sheet, rows, batch.wait_keys, covered=batch.completed_at, now=now)
 
     def _resolve(self, tasks: Sequence[NodeRun], *, flow: NodeRunFlow, now: datetime) -> _SendableBatch:
         """Resolve what the batch needs or end it: a paused column or a
@@ -352,6 +366,26 @@ class WebhookProcessor(NodeProcessor):
         wait_keys = self.wait_keys(target_sheet)
         if not wait_keys or not rows:
             return 0
+        covered = self._newest_run_at([str(row.id) for row in rows])
+        return self._queue_owed(target_sheet, rows, wait_keys, covered=covered, now=now, limit=limit)
+
+    def _queue_owed(
+        self,
+        target_sheet: Sheet,
+        rows: Sequence[SheetRow],
+        wait_keys: list[str],
+        *,
+        covered: Mapping[str, datetime],
+        now: datetime,
+        limit: int = 0,
+    ) -> int:
+        """Queue a DEFERRED run, at the window, for every row complete for
+        `wait_keys` whose completion is newer than `covered` says the row
+        is already served to (a row absent from it is served to nothing).
+        One read of the cell records; an open run for a row keeps the
+        open-run key, so the insert passes over it."""
+        if not rows:
+            return 0
         sheet_id = str(target_sheet.id)
         row_ids = [str(row.id) for row in rows]
         records: dict[str, dict[str, tuple[str, datetime]]] = defaultdict(dict)
@@ -360,7 +394,6 @@ class WebhookProcessor(NodeProcessor):
             sheet_id, row_ids=row_ids, column_keys=wait_keys
         ):
             records[row_id][column_key] = (state, updated_at)
-        covered = self._newest_run_at(row_ids)
         webhook = config_as(self.node, Webhook)
         window = next_window(now, webhook.interval_seconds)
         runs: list[NodeRun] = []
@@ -370,8 +403,8 @@ class WebhookProcessor(NodeProcessor):
             completed_at = completion_of(records.get(str(row.id), {}), wait_keys)
             if completed_at is None:
                 continue
-            queued_at = covered.get(str(row.id))
-            if queued_at is not None and queued_at >= completed_at:
+            served_to = covered.get(str(row.id))
+            if served_to is not None and served_to >= completed_at:
                 continue
             runs.append(
                 NodeRun(

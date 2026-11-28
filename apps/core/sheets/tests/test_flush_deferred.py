@@ -26,7 +26,13 @@ from sheets.constants import NODE_RUN_ATTEMPTS, CellSource, NodeRunStatus, Store
 from sheets.models import Node, NodeRun, SheetCellState, SheetRow
 from sheets.nodes.registry import COLUMN_AGENT, WEBHOOK
 from sheets.operations.flush_deferred import FlushDeferredOperation
-from sheets.processors.webhook import COLUMN_REMOVED, DESTINATION_REMOVED, SEND_UNPREPARABLE, next_window
+from sheets.processors.webhook import (
+    COLUMN_REMOVED,
+    DESTINATION_REMOVED,
+    SEND_UNPREPARABLE,
+    WebhookProcessor,
+    next_window,
+)
 from sheets.rows import rows_without_external_ids
 from sheets.services import cell_truth
 from sheets.services.digest_payload import event_id_of
@@ -476,6 +482,60 @@ class FlushDeferredTests(TransactionTestCase):
         self.assertEqual(len(fake.calls), 1)
         fresh.refresh_from_db()
         self.assertEqual(fresh.status, NodeRunStatus.DONE)
+
+    def _land_during_the_batch(self, row, *, at: datetime):
+        """A patch of the flush's read: the batch reads the cells as they
+        were, then the row completes again (its record rewritten, its
+        landing's advance run) while the batch still holds the run open."""
+        country_node = next(column.node_id for column in self.sheet.columns if column.key == "country")
+        resolve = WebhookProcessor._resolve
+
+        def resolve_then_land(processor, tasks, *, flow, now):
+            batch = resolve(processor, tasks, flow=flow, now=now)
+            self._complete(row, at=at)
+            WorkflowReactions(account_id=ACCOUNT).advance(
+                sheet_id=str(self.sheet.id), row_ids=[str(row.id)], from_node_id=country_node, now=at
+            )
+            return batch
+
+        return patch.object(WebhookProcessor, "_resolve", resolve_then_land)
+
+    def test_a_row_completed_again_while_its_run_is_dropped_is_queued_afresh(self):
+        self._complete(self.rows[0])
+        self._add_column()
+        self._complete(self.rows[0], country=StoredCellState.TRANSIENT)
+        # The advance inside the batch finds the run still open: a no-op.
+        with self._land_during_the_batch(self.rows[0], at=BOUNDARY):
+            report = self._tick(_FakeSender())
+
+        self.assertEqual(report.dropped, 1)
+        # FAILS without the re-check: the row is complete and nothing owes it.
+        self.assertEqual(self._runs().filter(status=NodeRunStatus.DEFERRED).count(), 1)
+
+    def test_a_row_changed_while_its_run_sends_is_queued_to_send_again(self):
+        self._complete(self.rows[0])
+        self._add_column()
+        fake = _FakeSender()
+        with self._land_during_the_batch(self.rows[0], at=BOUNDARY):
+            self._tick(fake)
+
+        self.assertEqual(len(fake.calls), 1)
+        # FAILS without the re-check: the send carried the older
+        # completion, and the newer one would never go out.
+        self.assertEqual(self._runs().filter(status=NodeRunStatus.DEFERRED).count(), 1)
+
+    def test_a_change_that_rode_the_send_opens_no_second_run(self):
+        self._complete(self.rows[0])
+        self._add_column()
+        # Changed after the run was queued but before the batch read it:
+        # the send carries it, so nothing is owed afterwards.
+        self._complete(self.rows[0], at=BOUNDARY - timedelta(minutes=1))
+        fake = _FakeSender()
+
+        self._tick(fake)
+
+        self.assertEqual(len(fake.calls), 1)
+        self.assertFalse(self._runs().filter(status=NodeRunStatus.DEFERRED).exists())
 
     def test_incomplete_rows_ahead_never_starve_a_sendable_one_behind(self):
         for row in self.rows:
