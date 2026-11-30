@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.15](https://github.com/obris-dev/openbower/compare/v0.0.14...v0.0.15) (2026-11-30)
+
+
+### Features
+
+* **sheets:** a Checkbox column type ([#180](https://github.com/obris-dev/openbower/issues/180)) ([9d18c98](https://github.com/obris-dev/openbower/commit/9d18c98fbe6ca31857feef6a00457f551bffd0ba))
+
 ## [0.0.14](https://github.com/obris-dev/openbower/compare/v0.0.13...v0.0.14) (2026-11-28)
 
 
