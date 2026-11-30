@@ -28,4 +28,5 @@ export const COLUMN_ICONS: Record<ColumnIconName, LucideIcon> = {
   datetime: COLUMN_TYPE_META.datetime.icon,
   url: COLUMN_TYPE_META.url.icon,
   email: COLUMN_TYPE_META.email.icon,
+  checkbox: COLUMN_TYPE_META.checkbox.icon,
 };

@@ -12,7 +12,7 @@ from django.db import connection
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 
-from openbower_schema.cell_types import CellTypeMismatch, normalize_row, validate_cell
+from openbower_schema.cell_types import CellTypeMismatch, normalize_row, shape_hint, validate_cell
 from sheets.cells import AnsweredWrite, CellWrite, LandingContext, RowLanding, TypedWrite
 from sheets.constants import CELL_MAX_LENGTH, CellSource, ColumnType, SheetOrigin, StoredCellState
 from sheets.models import SheetCellState, SheetRow
@@ -25,6 +25,7 @@ _COLUMNS = [
     {"kind": "plain", "key": "revenue", "label": "Revenue", "type": "currency"},
     {"kind": "plain", "key": "founded", "label": "Founded", "type": "date"},
     {"kind": "plain", "key": "domain", "label": "Domain", "type": "url"},
+    {"kind": "plain", "key": "hiring", "label": "Hiring", "type": "checkbox"},
 ]
 
 
@@ -292,6 +293,24 @@ class WriteIfBlankTests(TestCase):
         )
         with self.assertRaises(ValueError):
             TypedWrite("revenue", "   ")
+
+    def test_an_agents_no_is_a_filled_answer(self):
+        # A checkbox's false is an answer, never a blank: it lands and
+        # records FILLED, so a fill counts it done and a webhook waiting
+        # on the column sends. And the model's "No" lands as false.
+        # FAILS if false is treated as nothing found, or "No" as a
+        # mismatch that leaves the cell empty.
+        from sheets.models import SheetCellState
+
+        service = _service()
+        target, rows = _recorded_sheet(service, [{"name": "Acme"}, {"name": "Initech"}])
+        for row, answer in zip(rows, ("false", "No"), strict=True):
+            landing = RowLanding(str(row.id), [AnsweredWrite("hiring", answer, StoredCellState.NO_EVIDENCE)])
+            service.land_row(_ctx(str(target.id), CellSource.NODE), landing)
+        stored = SheetRow.objects.filter(sheet_id=str(target.id)).order_by("rank")
+        self.assertEqual([row.data.get("hiring") for row in stored], ["false", "false"])
+        states = set(SheetCellState.objects.filter(sheet_id=str(target.id)).values_list("state", flat=True))
+        self.assertEqual(states, {StoredCellState.FILLED})
 
     def test_a_persons_unanswered_column_leaves_no_record_and_an_agents_carries_its_cause(self):
         # A person has no cause to record: the columns they left blank
@@ -574,6 +593,34 @@ class DateValidatorTests(TestCase):
         for raw in ["2024-13-01", "2024-02-30"]:
             with self.assertRaises(CellTypeMismatch):
                 validate_cell(ColumnType.DATE, raw)
+
+
+class CheckboxValidatorTests(TestCase):
+    def test_stores_every_spelling_as_true_or_false(self):
+        for raw, stored in [
+            ("true", "true"),
+            ("FALSE", "false"),
+            (" True ", "true"),
+            ("Yes", "true"),
+            ("no", "false"),
+            ("Y", "true"),
+            ("n", "false"),
+            ("1", "true"),
+            ("0", "false"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(validate_cell(ColumnType.CHECKBOX, raw), stored)
+
+    def test_the_model_is_told_blank_is_not_false(self):
+        # FAILS if the instruction demands true or false alone: a model
+        # that found nothing would answer false, and a blank "unanswered"
+        # would read as a "no".
+        self.assertIn("empty string when nothing says", shape_hint(ColumnType.CHECKBOX))
+
+    def test_refuses_a_mark_whose_meaning_is_the_senders(self):
+        for raw in ["x", "checked", "maybe", "truthy", "2"]:
+            with self.subTest(raw=raw), self.assertRaises(CellTypeMismatch):
+                validate_cell(ColumnType.CHECKBOX, raw)
 
 
 class DatetimeValidatorTests(TestCase):

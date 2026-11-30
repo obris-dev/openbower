@@ -260,6 +260,7 @@ export function SheetGrid({
       write: (rowId, columnKey, value) => writeCell(rowId, columnKey, value, "typed"),
       // The wire's clear is a blank value.
       clear: (rowId, columnKey) => writeCell(rowId, columnKey, "", "clear"),
+      toggle: (rowId, columnKey, value) => writeCell(rowId, columnKey, value, "toggle"),
       focusNeighbour,
       deleteRow: (rowId, columnKey) => setConfirming({ rowId, columnKey, busy: false }),
       openDetails: (rowId, columnKey) => details?.show({ rowId, columnKey }),

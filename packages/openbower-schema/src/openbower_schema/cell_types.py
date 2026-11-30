@@ -8,7 +8,10 @@ refuses with its why so the caller can diagnose it as a type mismatch,
 distinct from unparseable (the user's next step differs: fix the
 output's description versus fix the model). Refusal beats coercion
 wherever a value reads two ways: storing one reading of an ambiguous
-date, or of a time with no zone, is a guess. text, url, and email
+date, or of a time with no zone, is a guess. A checkbox holds true or
+false (yes, no, 1 and 0 read as them), never blank for false: blank is
+a cell nothing has answered,
+and an agent's "no" is an answer. text, url, and email
 columns pass through untouched here; URL integrity is grounding custody
 at the runtime, not a shape rule."""
 
@@ -124,6 +127,32 @@ def _written_day(value: str, text: str, key: str) -> str:
     return day.isoformat()
 
 
+# A checkbox stores "true" or "false" and reads the spellings that mean
+# only one of them, in any case. "x" and "checked" stay out: a mark's
+# meaning is the sender's convention, not the value's.
+CHECKBOX_WORDS: dict[str, str] = {
+    "true": "true",
+    "yes": "true",
+    "y": "true",
+    "false": "false",
+    "no": "false",
+    "n": "false",
+}
+# Digits read only inside a checkbox column: a column of 0s and 1s alone
+# is as likely a count, so a CSV's type is never guessed from them.
+_CHECKBOX_DIGITS: dict[str, str] = {"1": "true", "0": "false"}
+
+
+def _checkbox(value: str, key: str) -> str:
+    text = value.strip().lower()
+    stored = CHECKBOX_WORDS.get(text)
+    if stored is None:
+        stored = _CHECKBOX_DIGITS.get(text)
+    if stored is None:
+        raise CellTypeMismatch(key, f'"{value}" is not a checkbox value; write true or false')
+    return stored
+
+
 # A bare date is the datetime type's near miss: it has neither the time nor
 # the zone a moment needs, so it is refused with the type it belongs in.
 def _reads_as_date(text: str) -> bool:
@@ -139,6 +168,7 @@ _VALIDATORS = {
     "currency": _currency,
     "date": _date,
     "datetime": _datetime,
+    "checkbox": _checkbox,
 }
 
 
@@ -158,6 +188,10 @@ _SHAPE_HINTS = {
         "Write it as an ISO 8601 date and time with its UTC offset, like 2026-01-15T09:30:00Z; "
         "a time with no offset is ambiguous and will be discarded."
     ),
+    "checkbox": (
+        "Write true or false: false only when the evidence shows it is not so, "
+        "and an empty string when nothing says either way."
+    ),
 }
 
 
@@ -169,7 +203,7 @@ def shape_hint(column_type: ColumnType | str) -> str:
 
 def validate_cell(column_type: ColumnType | str, value: str, *, key: str = "") -> str:
     """The normalized string to store, or CellTypeMismatch. Only number,
-    currency, date, and datetime carry shape rules; every other type
+    currency, date, datetime, and checkbox carry shape rules; every other type
     returns the value untouched. `key` rides any refusal so the diagnosis
     names the column."""
     validator = _VALIDATORS.get(column_type)

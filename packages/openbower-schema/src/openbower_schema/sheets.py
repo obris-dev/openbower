@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # it has not heard of to text). Types drive rendering and gate landing:
 # the shape-ruled ones (cell_types) refuse a value that does not fit and
 # store the one that does in its canonical form.
-ColumnType = Literal["text", "number", "currency", "date", "datetime", "url", "email"]
+ColumnType = Literal["text", "number", "currency", "date", "datetime", "url", "email", "checkbox"]
 # The types as DATA (the SEARCH_PROVIDER_CHOICES idiom), and the type
 # an unrecognized declaration coerces to: shared vocabulary both apps
 # read off the contract instead of a sibling app's enum.
@@ -79,7 +79,10 @@ class ColumnBase(BaseModel):
     label: str = Field(
         max_length=COLUMN_LABEL_MAX_LENGTH, description="Display label, as the user (or the CSV header) wrote it."
     )
-    type: ColumnType = Field(description="Sheet display type; drives rendering only.")
+    type: ColumnType = Field(
+        description="The value's type: drives rendering, and number, currency, date, datetime and checkbox "
+        "carry shape rules every write runs."
+    )
     immutable: bool = Field(
         default=False,
         description="Its values arrive with the row and are never edited by a person (a log's base columns). "
@@ -162,7 +165,7 @@ class IngestColumn(BaseModel):
     label: str = Field(max_length=COLUMN_LABEL_MAX_LENGTH, description="Display label.")
     type: ColumnType = Field(
         description="The value's type: drives rendering, and the push is refused (400) when a sent "
-        "value does not satisfy it (number, currency, date, and datetime carry shape rules), so send values "
+        "value does not satisfy it (number, currency, date, datetime, and checkbox carry shape rules), so send values "
         "of this type."
     )
 

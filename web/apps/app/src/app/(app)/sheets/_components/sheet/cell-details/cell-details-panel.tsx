@@ -8,6 +8,7 @@ import type { ApiResult, CellDetail, RenderableSheetRow, SheetColumn } from "@bo
 
 import { redirectIfUnauthenticated } from "@/lib/ensure-ok";
 
+import { cellCheckbox } from "../../../../_components/cell-checkbox";
 import { cellHref, cellLinkIsExternal } from "../../../../_components/cell-link";
 import { cellMoment } from "../../../../_components/cell-moment";
 import { cellNumber } from "../../../../_components/cell-number";
@@ -120,14 +121,15 @@ export function CellDetailsPanel({
 
 /** The value in full. A URL is a link, an unconfirmed one included:
  * opening it is how a person checks the answer before using it. A
- * moment reads in the reader's zone, an amount with grouped digits; the
- * copy is the stored value either way. */
+ * moment reads in the reader's zone, an amount with grouped digits, a
+ * checkbox as Yes or No; the copy is the stored value either way. */
 function CellValue({ column, value, unconfirmed }: { column: SheetColumn; value: string; unconfirmed: string }) {
   const shown = value || unconfirmed;
   if (!shown) return <p className="text-faint">{EMPTY_CELL}</p>;
   const href = cellHref(column.type, shown);
   const moment = cellMoment(column.type, shown);
   const number = cellNumber(column.type, shown);
+  const checkbox = cellCheckbox(column.type, shown);
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
@@ -153,7 +155,7 @@ function CellValue({ column, value, unconfirmed }: { column: SheetColumn; value:
               unconfirmed ? "text-muted" : "text-foreground",
             )}
           >
-            {number ?? shown}
+            {number ?? checkbox ?? shown}
           </p>
         )}
       </div>

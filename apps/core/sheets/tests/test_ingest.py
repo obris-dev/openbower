@@ -235,6 +235,7 @@ class IngestValidationTests(TestCase):
                 columns=[
                     {"kind": "plain", "key": "domain", "label": "Domain", "type": "url"},
                     {"kind": "plain", "key": "score", "label": "Score", "type": "number"},
+                    {"kind": "plain", "key": "done", "label": "Done", "type": "checkbox"},
                     {"key": "rank", "label": "Rank", "type": "number", "kind": "ai", "node_id": "01ND" + "A" * 22},
                 ],
                 origin=SheetOrigin.MANUAL,
@@ -299,13 +300,21 @@ class IngestValidationTests(TestCase):
         # The schema a producer reads agrees with the refusal above: a
         # workflow column is absent, not listed and then refused.
         schema = ingest_schema_wire(Sheet.objects.get(id=self.sheet_id))
-        self.assertEqual([column["key"] for column in schema["columns"]], ["domain", "score"])
+        self.assertEqual([column["key"] for column in schema["columns"]], ["domain", "score", "done"])
 
     def test_a_well_typed_push_is_accepted(self):
         captured: list = []
         resp = self._push([{"domain": "acme.com", "score": "42"}], captured)
         self.assertEqual(resp.status_code, 202)
         self.assertEqual(len(captured), 1)
+
+    def test_a_json_boolean_lands_as_a_checkbox_value(self):
+        # FAILS if a JSON true is refused as "not a valid string": a
+        # producer building its JSON natively sends a checkbox that way.
+        captured: list = []
+        resp = self._push([{"done": True}, {"done": False}], captured)
+        self.assertEqual(resp.status_code, 202)
+        self.assertEqual([row.cells["done"] for row in captured[0].rows], ["true", "false"])
 
     def test_a_blank_value_is_not_provided_and_skips_validation(self):
         # Blank is "not provided" (a producer may leave a column for
