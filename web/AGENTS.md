@@ -142,7 +142,16 @@ violation shipped once and got caught).
   clear (a value, or an AI cell's record without one), and never a cell
   being filled, since the open run would land into it. An editor that
   unmounts without a gesture never clears, and whitespace alone is a
-  clear when typed and nothing to paste. A URL or email cell's link is
+  clear when typed and nothing to paste. A TOGGLE is the fifth: a
+  checkbox cell opens no editor (no key types into it, a double-click
+  does nothing), and its box or Enter writes the other value, Enter only
+  while the cell draws its box (`showingBox` in `grid/grid-cell`, the
+  one answer the render reads too), so a key never writes to a cell
+  showing a fill's state or an unconfirmed answer. Blank draws an empty
+  box only where a person ticks it (`showsBox` in
+  `grid/lib/cell-checkbox`); a value outside true and false reads as
+  its text, and outside the grid a checkbox reads Yes or No
+  (`(app)/_components/cell-checkbox`). A URL or email cell's link is
   its icon alone, so its text selects and edits like any cell's. The
   add-rows bar (`sheet/add-rows-bar`, "Add [10] more rows", a line
   under the grid once the end is loaded, not a row of it) is the one
@@ -290,8 +299,10 @@ per action across the product, so a person learns the vocabulary once.
 ## Accessibility and platform
 
 - The primitives carry the floor: `aria-invalid` rides `invalid`,
-  boolean toggles are the Switch primitive (role=switch from Headless
-  UI; press-style buttons use `aria-pressed`), navigation landmarks
+  a setting that applies at once is the Switch primitive (role=switch
+  from Headless UI; press-style buttons use `aria-pressed`), while a
+  pick a later verb acts on and a cell's true-or-false value are the
+  Checkbox, navigation landmarks
   are real (`nav` +
   list for breadcrumbs), and focus management uses `autoFocus` on
   fresh mounts; ref-and-querySelector focus is reserved for

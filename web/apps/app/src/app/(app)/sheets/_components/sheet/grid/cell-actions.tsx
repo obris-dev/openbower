@@ -8,7 +8,7 @@ import type { Direction, Over } from "./lib/cell-navigation";
 
 /** How a value reached a cell, for the sheet's toast to name the act
  * it refused. */
-export type WriteHow = "paste" | "typed" | "clear";
+export type WriteHow = "paste" | "typed" | "toggle" | "clear";
 
 /** The verbs a cell answers to, by row and column: the ones the
  * right-click menu offers, reached from the keyboard on a focused
@@ -28,6 +28,9 @@ export type CellActions = {
    * value and its record go, so an AI cell is left to fill again. The
    * caller has asked `clearable` first. */
   clear: (rowId: string, columnKey: string) => Promise<RowOutcome>;
+  /** A checkbox cell's box or Enter writing the other value; its own
+   * gesture, so a refusal names a change rather than an edit. */
+  toggle: (rowId: string, columnKey: string, value: string) => Promise<RowOutcome>;
   /** Focus the cell one step away, over every column (the arrows) or
    * the editable ones (Tab); false at an edge, so a key there can fall
    * through to the browser (the scroll, the page's own order). */

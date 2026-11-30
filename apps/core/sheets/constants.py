@@ -129,6 +129,7 @@ class ColumnType(StrEnum):
     DATETIME = "datetime"
     URL = "url"
     EMAIL = "email"
+    CHECKBOX = "checkbox"
 
 
 # Fill machinery bounds. Wire facts (the client reads them off

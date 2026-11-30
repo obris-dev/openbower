@@ -98,7 +98,10 @@ class AgentOutput(BaseModel):
         description="Non-blank on the wire (the server refuses blank labels at the request "
         "boundary); the builder's local draft may hold blank rows, client-side only.",
     )
-    type: ColumnType = Field(description="Sheet display type; drives rendering only.")
+    type: ColumnType = Field(
+        description="The value's type: drives rendering, and number, currency, date, datetime and checkbox "
+        "carry shape rules every write runs."
+    )
     description: str = Field(default="", max_length=OUTPUT_DESCRIPTION_MAX_LENGTH)
 
 

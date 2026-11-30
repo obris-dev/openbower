@@ -299,6 +299,15 @@ def _field_value(field: serializers.CharField, value: object) -> tuple[str, str]
         return "", " ".join(str(message) for message in e.detail)
 
 
+def _cell_text(raw: object) -> object:
+    """A JSON boolean as the text a checkbox stores, as a JSON number
+    already passes as its digits. Checked before any number: Python's
+    bool is an int, and CharField refuses a bool outright."""
+    if isinstance(raw, bool):
+        return "true" if raw else "false"
+    return raw
+
+
 def _unwrap_row(index: int, given: dict[str, Any]) -> tuple[list[str], IncomingRow]:
     """One pushed row as (problems, row): an envelope's cells and id, or a
     plain row's cells with no id."""
@@ -324,7 +333,8 @@ def _unwrap_row(index: int, given: dict[str, Any]) -> tuple[list[str], IncomingR
                 external_id = value
     cells: dict[str, str] = {}
     for key, raw in raw_cells.items():
-        value, refusal = _field_value(_CELL_FIELD, raw)
+        text = _cell_text(raw)
+        value, refusal = _field_value(_CELL_FIELD, text)
         if refusal:
             problems.append(f"row {index}: column {key!r}: {refusal}")
         else:

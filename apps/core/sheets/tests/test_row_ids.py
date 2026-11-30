@@ -106,7 +106,6 @@ class EnvelopeDoorTests(TestCase):
                 "unknown field 'extra' (a row is {external_id?, cells})",
             ),
             ("nested cell", [{"cells": {"title": {"nested": True}}}], "column 'title': Not a valid string"),
-            ("boolean cell", [{"title": True}], "column 'title': Not a valid string"),
             ("NUL envelope cell", [{"cells": {"title": "a\x00b"}}], "column 'title': Null characters"),
             ("NUL plain cell", [{"title": "a\x00b"}], "column 'title': Null characters"),
         ):

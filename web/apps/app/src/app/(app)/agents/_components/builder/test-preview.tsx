@@ -14,6 +14,7 @@ import {
 } from "@bower/api";
 
 import { ensureOk } from "@/lib/ensure-ok";
+import { cellCheckbox } from "../../../_components/cell-checkbox";
 import { cellHref, cellLinkIsExternal } from "../../../_components/cell-link";
 import { cellMoment } from "../../../_components/cell-moment";
 import { CompactSelect } from "../../../_components/compact-select";
@@ -234,6 +235,7 @@ export function TestPreview({
                 const type = typeByKey.get(key) ?? "text";
                 const href = cellHref(type, value);
                 const moment = cellMoment(type, value);
+                const checkbox = cellCheckbox(type, value);
                 return (
                   <div
                     key={key}
@@ -260,7 +262,7 @@ export function TestPreview({
                         className="line-clamp-3 min-w-0 font-medium text-foreground [overflow-wrap:anywhere]"
                         title={value}
                       >
-                        {value}
+                        {checkbox ?? value}
                       </span>
                     )}
                   </div>

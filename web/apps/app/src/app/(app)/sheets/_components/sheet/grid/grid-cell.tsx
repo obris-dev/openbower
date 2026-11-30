@@ -15,6 +15,8 @@ import { WebhookCellState } from "../send-webhook";
 import { useCellActions } from "./cell-actions";
 import { useCellEditing } from "./cell-editing";
 import { CellEditor } from "./cell-editor";
+import { CheckboxValue, useCheckboxToggle } from "./checkbox-cell";
+import { isCheckbox, showsBox } from "./lib/cell-checkbox";
 import { clearable } from "./lib/cell-clear";
 import { acceptsPaste } from "./lib/cell-clipboard";
 import { isEditable, type Direction } from "./lib/cell-navigation";
@@ -67,8 +69,8 @@ function Value({ column, value }: { column: SheetColumn; value: string }) {
  * it has no value: a REAL VALUE always outranks a state, with a mark
  * beside it when the row's run had a degraded tool. Both come off
  * THIS row object, so a value and its state can never come from
- * different requests and disagree. A plain cell is the value, or
- * nothing. The cell is focusable so the popovers inside (a state's
+ * different requests and disagree. A plain cell is the value (a
+ * checkbox's box), or nothing. The cell is focusable so the popovers inside (a state's
  * cause, the degraded mark) have a keyboard path to them, and so the
  * copy and paste keys land on it: the same verbs the right-click menu
  * offers, bound here when the grid can write. The ring shows on any
@@ -79,7 +81,8 @@ function Value({ column, value }: { column: SheetColumn; value: string }) {
  * opens the cell's editor with that character (typing replaces),
  * Enter, F2 or a double-click opens it on the value, Delete or
  * Backspace clears it when it is `clearable`, the arrows move between
- * cells and Tab between editable ones. */
+ * cells and Tab between editable ones. A checkbox cell opens no
+ * editor: its box or Enter toggles it. */
 export function GridCell({
   column,
   row,
@@ -98,6 +101,11 @@ export function GridCell({
   const state = !value ? entry : undefined;
   const isEditing = editing?.editing?.rowId === row.id && editing.editing.columnKey === column.key;
   const editable = editing !== null && isEditable(column);
+  const box = useCheckboxToggle(row.id, column, value);
+  // The one answer to "is the box drawn": the render picks the box by it
+  // and Enter toggles only by it, so a key never writes to a cell whose
+  // screen shows a state or an unconfirmed answer instead.
+  const showingBox = !isEditing && state === undefined && showsBox(column, value);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Only the cell itself: a key pressed inside a popover's textarea
@@ -151,6 +159,15 @@ export function GridCell({
       if (!event.repeat && clearable(column, row)) void actions.clear(row.id, column.key);
       return;
     }
+    if (isCheckbox(column)) {
+      // No text to type: Enter toggles a drawn box, and nothing opens an
+      // editor.
+      if (event.key === "Enter" && !event.repeat && showingBox) {
+        event.preventDefault();
+        box.toggle?.();
+      }
+      return;
+    }
     if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
       editing.start({ rowId: row.id, columnKey: column.key, initial: value });
@@ -165,7 +182,7 @@ export function GridCell({
   // A press on a link or a mark inside the cell is theirs; a press on
   // the value's own text is the cell's, as a press on its padding is.
   function pressOwnedInside(target: EventTarget | null): boolean {
-    return (target as Element | null)?.closest("a, button, [role=button]") !== null;
+    return (target as Element | null)?.closest("a, button, [role=button], [role=checkbox]") !== null;
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
@@ -181,7 +198,7 @@ export function GridCell({
   }
 
   function onDoubleClick(event: MouseEvent<HTMLDivElement>) {
-    if (!editable || isEditing || pressOwnedInside(event.target)) return;
+    if (!editable || isEditing || isCheckbox(column) || pressOwnedInside(event.target)) return;
     editing.start({ rowId: row.id, columnKey: column.key, initial: value });
   }
 
@@ -208,12 +225,16 @@ export function GridCell({
       ) : column.kind === "webhook" ? (
         <WebhookCellState entry={row.states?.[column.key]} />
       ) : state?.state === "unverified" && state.unconfirmed ? (
-        <UnconfirmedAnswer rowId={row.id} columnKey={column.key} value={state.unconfirmed} />
+        <UnconfirmedAnswer rowId={row.id} column={column} value={state.unconfirmed} />
       ) : state !== undefined ? (
         <AiCellState entry={state} searchProvider={searchProvider} />
       ) : (
         <>
-          {value && <Value column={column} value={value} />}
+          {showingBox ? (
+            <CheckboxValue column={column} toggle={box} />
+          ) : (
+            value && <Value column={column} value={value} />
+          )}
           {isDegradedFill(entry) && <DegradedToolMark tools={entry.tools} searchProvider={searchProvider} />}
         </>
       )}

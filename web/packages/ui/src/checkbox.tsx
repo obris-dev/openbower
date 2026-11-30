@@ -7,7 +7,8 @@ import { cn } from "./cn";
 /** The one checkbox, on Headless UI's Checkbox (keyboard, aria and
  * the indeterminate state come from the primitive; every other prop
  * rides through). A Switch is for a setting that applies at once; a
- * Checkbox marks a pick that a later verb acts on (a row to delete).
+ * Checkbox marks a pick that a later verb acts on (a row to delete),
+ * or is a value that is true or false (a checkbox cell).
  * The box is 16px, the mark drawn inline so it needs no icon set. */
 export function Checkbox({
   checked,

@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass
 
 from openbower_kernel.domains import normalize_domain
+from openbower_schema.cell_types import CHECKBOX_WORDS
 from openbower_schema.sheets import PlainColumn, derive_column_key
 
 from ..constants import (
@@ -72,12 +73,22 @@ def column_key(label: str, *, taken: set[str]) -> str:
     return key
 
 
+def _reads_as_checkbox(value: str) -> bool:
+    return value.strip().lower() in CHECKBOX_WORDS
+
+
 def infer_type(values: list[str]) -> str:
-    """The column's display type from its non-empty values (rendering
-    only; no behavior branches on the answer)."""
+    """The column's type from its non-empty values. The rows then land
+    through the type's shape rule, so a checkbox's TRUE is stored true."""
     present = [v for v in values if v.strip()]
     if not present:
         return ColumnType.TEXT
+    # Every value, never a vote: a checkbox column refuses what it cannot
+    # read as true or false, so one stray value would not land as typed.
+    # Words only: the type cannot be changed later, and a 0/1 column
+    # guessed a checkbox would lose its numbers for good.
+    if all(_reads_as_checkbox(v) for v in present):
+        return ColumnType.CHECKBOX
     total = len(present)
     # Email BEFORE url: normalize_domain strips userinfo (user@host is a
     # host reference), so every email also normalizes as a domain; the

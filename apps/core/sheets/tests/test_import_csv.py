@@ -9,6 +9,7 @@ from __future__ import annotations
 from django.test import SimpleTestCase, TestCase
 
 from sheets.constants import MAX_SHEET_COLUMNS, ColumnType
+from sheets.models import SheetRow
 from sheets.operations.import_csv import (
     CsvUnusable,
     ImportCsvOperation,
@@ -56,6 +57,17 @@ class ParseCsvTests(SimpleTestCase):
         self.assertEqual(infer_type(["acme.com", "not a domain", "hello", "12", "x"]), ColumnType.TEXT)
         self.assertEqual(infer_type([]), ColumnType.TEXT)
 
+    def test_a_column_of_only_true_and_false_is_a_checkbox(self):
+        self.assertEqual(infer_type(["TRUE", "false", "", " True "]), ColumnType.CHECKBOX)
+        # Every value, never a vote: one the checkbox would refuse keeps it text.
+        self.assertEqual(infer_type(["true"] * 9 + ["maybe"]), ColumnType.TEXT)
+        self.assertEqual(infer_type(["Yes", "no", "Y"]), ColumnType.CHECKBOX)
+
+    def test_a_column_of_only_0_and_1_stays_a_number(self):
+        # FAILS if digits guess a checkbox: a count's 1s would be stored
+        # true, and a column's type cannot be changed after the import.
+        self.assertEqual(infer_type(["0", "1", "1", "0"]), ColumnType.NUMBER)
+
     def test_too_many_columns_refuses_with_the_cap_named(self):
         wide = ",".join(f"c{i}" for i in range(MAX_SHEET_COLUMNS + 1))
         with self.assertRaises(CsvUnusable) as caught:
@@ -89,3 +101,15 @@ class ImportCsvOperationTests(TestCase):
         types = {c.key: c.type for c in stats.target.columns}
         self.assertEqual(types["website"], "url")
         self.assertEqual(types["name"], "text")
+
+    def test_an_exported_checkbox_column_lands_as_true_and_false(self):
+        stats = ImportCsvOperation(
+            account_id="01AC" + "A" * 22,
+            user_id="01US" + "A" * 22,
+            label="Imported",
+            raw=b"Name,Processed\nAcme,TRUE\nInitech,FALSE\n",
+        ).run()
+        types = {c.key: c.type for c in stats.target.columns}
+        self.assertEqual(types["processed"], "checkbox")
+        stored = SheetRow.objects.filter(sheet_id=str(stats.target.id)).order_by("rank")
+        self.assertEqual([row.data["processed"] for row in stored], ["true", "false"])

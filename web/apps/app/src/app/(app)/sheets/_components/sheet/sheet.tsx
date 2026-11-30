@@ -65,6 +65,7 @@ import { AutofillControl } from "./autofill-control";
 const REFUSED_TITLE: Record<WriteHow, string> = {
   paste: "Paste refused",
   typed: "Edit refused",
+  toggle: "Change refused",
   clear: "Clear refused",
 };
 

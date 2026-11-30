@@ -8,7 +8,8 @@ export function hasDetails(column: SheetColumn): boolean {
 }
 
 /** The key that opens a focused cell's details: Space alone. Every other
- * printable key still starts an edit, and a chord is the browser's. */
+ * printable key still starts an edit (a checkbox cell has none to
+ * start), and a chord is the browser's. */
 export function opensDetails(event: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }): boolean {
   return event.key === " " && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
 }
