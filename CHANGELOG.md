@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.0.16](https://github.com/obris-dev/openbower/compare/v0.0.15...v0.0.16) (2026-12-02)
+
+
+### Features
+
+* **sheets:** edit an unconfirmed answer before using it ([#182](https://github.com/obris-dev/openbower/issues/182)) ([10ab96f](https://github.com/obris-dev/openbower/commit/10ab96fedd4f85cdd60ca4d35e94efbe0dac61d1))
+* **sheets:** read and edit long values in place, agent answers in their details ([#184](https://github.com/obris-dev/openbower/issues/184)) ([c56061d](https://github.com/obris-dev/openbower/commit/c56061dc243cc7da9f733f2d244187fc4404bdf6))
+* **sheets:** select a range of cells to copy, paste or clear ([#185](https://github.com/obris-dev/openbower/issues/185)) ([578be91](https://github.com/obris-dev/openbower/commit/578be91393d0c53ac36549da8af7d0f93b4d24e2))
+
 ## [0.0.15](https://github.com/obris-dev/openbower/compare/v0.0.14...v0.0.15) (2026-11-30)
 
 
