@@ -10,6 +10,7 @@ import {
   deleteSheetRows,
   fetchSheetRows,
   setSheetRowCells,
+  setSheetRowsCells,
   type RenderableSheetRow,
   type RenderableSheetRowsPage,
   type RowSelectionBody,
@@ -44,6 +45,7 @@ export function useRows(
   loadMore: () => Promise<void>;
   refreshLoaded: () => Promise<boolean>;
   setCells: (rowId: string, data: Record<string, string>) => Promise<RowOutcome>;
+  setRowsCells: (writes: RowWrite[]) => Promise<RowsCellsOutcome>;
   removeRow: (rowId: string) => Promise<RowOutcome>;
   removeRows: (body: RowSelectionBody) => Promise<RowsOutcome>;
   addRows: (count: number) => Promise<AddRowsOutcome>;
@@ -136,6 +138,26 @@ export function useRows(
     [sheetId],
   );
 
+  // Many rows in one write: every row written swaps in at once.
+  const setRowsCells = useCallback(
+    async (writes: RowWrite[]): Promise<RowsCellsOutcome> => {
+      const body = writes.map(({ rowId, data }) => ({ row_id: rowId, data }));
+      const res = await setSheetRowsCells(sheetId, body);
+      if (redirectIfUnauthenticated(res)) return LEAVING;
+      if (res.status !== "ok") return { ok: false, detail: res.message, refused: res.code !== undefined };
+      writeGenerationRef.current += 1;
+      const written = new Map(res.data.rows.map((row) => [row.id, row]));
+      setRows((prev) => prev.map((row) => written.get(row.id) ?? row));
+      const skipped = res.data.skipped.map((cell) => ({
+        rowId: cell.row_id,
+        columnKey: cell.column_key,
+        detail: cell.detail,
+      }));
+      return { ok: true, skipped, missing: res.data.missing };
+    },
+    [sheetId],
+  );
+
   // A row's removal: gone from the page the moment the server agrees.
   // The count in the footer is the detail's, which the caller refreshes.
   const removeRow = useCallback(
@@ -222,6 +244,7 @@ export function useRows(
     loadMore,
     refreshLoaded,
     setCells,
+    setRowsCells,
     removeRow,
     removeRows,
     addRows,
@@ -242,6 +265,14 @@ export type Failure = { ok: false; detail: string; refused: boolean };
 export type Outcome<Receipt = object> = ({ ok: true } & Receipt) | Failure;
 
 export type RowOutcome = Outcome;
+/** One row of a many-row write: its id and the cells it sets. */
+export type RowWrite = { rowId: string; data: Record<string, string> };
+/** A many-row write: the cells skipped for their type (the server's
+ * sentence each) and the rows that were gone. */
+export type RowsCellsOutcome = Outcome<{
+  skipped: { rowId: string; columnKey: string; detail: string }[];
+  missing: string[];
+}>;
 /** A rows delete: how many went, and the sheet's count after. */
 export type RowsOutcome = Outcome<{ deleted: number; rowCount: number }>;
 /** An add: how many rows were made, the first one's id (so focus can

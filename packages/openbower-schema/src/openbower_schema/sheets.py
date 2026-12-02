@@ -42,6 +42,10 @@ COLUMN_LABEL_MAX_LENGTH = 80
 # The columns a sheet holds at most (the server refuses one more; a form
 # declaring columns stops here).
 MAX_SHEET_COLUMNS = 70
+# The rows one many-row cells write may name (a pasted block, a cleared
+# range): one transaction holds every row's lock, so it is bounded, and a
+# client says so before sending rather than splitting a gesture (binary).
+MAX_ROWS_PER_CELLS_WRITE = 1024
 # A sheet's label (and so a signal's name) at most this long.
 SHEET_LABEL_MAX_LENGTH = 120
 # Column keys that would shadow a literal route under `columns/` (the AI and
@@ -363,6 +367,26 @@ class RowsAdded(BaseModel):
     added: int
     row_count: int
     rows: list[SheetRowWire]
+
+
+class SkippedCellWire(BaseModel):
+    """A cell a many-row write skipped: its value is outside the
+    column's type; `detail` is the server's sentence for it."""
+
+    row_id: str
+    column_key: str
+    detail: str
+
+
+class RowsCellsSet(BaseModel):
+    """The many-row cells write receipt: the rows written, as they now
+    read with their states and in the order asked, so the sheet swaps
+    them in without a re-read; the cells skipped for their type; and the rows that were
+    gone by the time the write landed."""
+
+    rows: list[SheetRowWire]
+    skipped: list[SkippedCellWire]
+    missing: list[str]
 
 
 class RowsDeleted(BaseModel):

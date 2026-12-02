@@ -519,6 +519,21 @@ class SheetService:
             raise RowNotFound(row_id)
         return row
 
+    def lock_rows(self, target: Sheet, row_ids: Sequence[str]) -> None:
+        """Hold these rows of the sheet to the end of the caller's
+        transaction, in ONE statement in id order: the order every
+        writer of many rows takes them in, so two of them wait rather
+        than deadlock. A writer that locks a subset first and the rest
+        later holds rows out of that order; this goes first."""
+        rows = SheetRow.objects.select_for_update().filter(id__in=list(row_ids), sheet_id=str(target.id))
+        list(rows.order_by("id").values_list("id", flat=True))
+
+    def rows_by_id(self, target: Sheet, row_ids: Sequence[str]) -> dict[str, SheetRow]:
+        """The sheet's rows among these ids, as they read now, keyed by
+        id; an id the sheet has no row for is absent."""
+        rows = SheetRow.objects.filter(sheet_id=str(target.id), id__in=list(row_ids))
+        return {str(row.id): row for row in rows}
+
     def land_row(self, ctx: LandingContext, landing: RowLanding) -> RowVerdict:
         """One row's landing: see land_rows. Raises RowNotFound for a
         row that is gone."""
@@ -915,22 +930,34 @@ class SheetService:
             locked.save(update_fields=["row_count", "updated_at"])
         return RowsRemoved(deleted=deleted, row_count=locked.row_count)
 
-    def clear_cells(self, target: Sheet, row_id: str, column_keys: Sequence[str]) -> None:
-        """Empty cells of one row: their values and their records go, so
-        each reads as never attempted (an AI cell is left to fill again,
-        and nothing runs it until the user asks). In the landing's lock
-        order (the SheetRow, then its records), so a run landing on the
-        same row waits rather than deadlocking. Raises RowNotFound when
-        the sheet has no such row."""
-        keys = list(column_keys)
+    def clear_cells(self, target: Sheet, keys_by_row: Mapping[str, Sequence[str]]) -> set[str]:
+        """Empty cells of many rows: their values and their records go,
+        so each reads as never attempted (an AI cell is left to fill
+        again, and nothing runs it until the user asks). In the landing's
+        lock order (the SheetRows by id, then their records), and in a
+        fixed number of statements however many rows. A caller that
+        then lands more rows than it cleared takes them all first
+        (`lock_rows`), or it holds rows out of id order. Returns the ids
+        the sheet has no row for; nothing to clear is no statement."""
+        if not keys_by_row:
+            return set()
+        sheet_id = str(target.id)
         with transaction.atomic():
-            row = SheetRow.objects.select_for_update().filter(id=row_id, sheet_id=str(target.id)).first()
-            if row is None:
-                raise RowNotFound(row_id)
-            removed = [key for key in keys if row.data.pop(key, None) is not None]
-            if removed:
-                row.save(update_fields=["data", "updated_at"])
-            cell_truth.purge_cells(str(target.id), row_id, keys)
+            rows = list(
+                SheetRow.objects.select_for_update().filter(id__in=list(keys_by_row), sheet_id=sheet_id).order_by("id")
+            )
+            now = timezone.now()
+            changed: list[SheetRow] = []
+            for row in rows:
+                removed = [key for key in keys_by_row[str(row.id)] if row.data.pop(key, None) is not None]
+                if removed:
+                    row.updated_at = now
+                    changed.append(row)
+            if changed:
+                SheetRow.objects.bulk_update(changed, ["data", "updated_at"])
+            found = {str(row.id) for row in rows}
+            cell_truth.purge_cells(sheet_id, {row_id: keys for row_id, keys in keys_by_row.items() if row_id in found})
+        return set(keys_by_row) - found
 
     def delete_row(self, target: Sheet, row_id: str) -> None:
         """One row by id, through the rows delete. Raises RowNotFound

@@ -108,8 +108,8 @@ violation shipped once and got caught).
   at the pointer; a button menu stays a Headless `Dropdown` unless it
   nests a submenu, which is `ActionMenu`, Radix too), one menu over the body reading the pressed cell off
   its `data-row-id` / `data-column-key` marks. A cell's write goes
-  through PATCH row cells: a person's paste replaces a value, a fill
-  never does. Row selection is the SHEET's state (`use-row-selection`,
+  through PATCH row cells (one row) or PATCH rows (a pasted block, a
+  cleared range): a person's paste replaces a value, a fill never does. Row selection is the SHEET's state (`use-row-selection`,
   over the pure `grid/lib/row-selection`): the gutter cell is the
   row's `Checkbox` (Headless UI, in @bower/ui; the number gives way to
   it on hover), the header's gutter is select all (every row of the
@@ -118,7 +118,8 @@ violation shipped once and got caught).
   rows outside the period on screen), and the
   bar floating over the scroll region (`selection-bar`) holds the
   count, Deselect, Delete rows and the selection's confirm dialog.
-  The right-click menu stays one row's. Typing is the second write
+  The right-click menu is one row's, or a cell range's when it opens
+  inside one (below). Typing is the second write
   path through PATCH row cells: a focused cell a person writes opens
   its own editor (`grid/cell-editor`, a box over the cell that grows
   to show the whole value, up or left where the grid has no room below
@@ -135,7 +136,35 @@ violation shipped once and got caught).
   double-click on a cell no person writes opens its details to read. The arrows move between cells and Tab between editable ones
   (`grid/lib/cell-navigation`, the one predicate with paste); Space
   opens the focused cell's details to read, focus staying on the
-  cell. The CELL
+  cell. Shift+click or Shift+arrows stretch a cell RANGE from the
+  focused cell, always its anchor (`grid/cell-range`,
+  `grid/lib/cell-range`): Cmd+C copies it tab-separated, a cell holding
+  a tab or a line break, or starting with a quote, quoted (a single
+  cell's copy too, so a quote inside a value copies as itself); the
+  writer, the reader and the paste's check for copied cells are one
+  module, `grid/lib/cell-tsv`; Delete or Backspace clears every cell in it a single
+  clear would (one many-row write); and Escape, a plain press, a plain
+  arrow or focus landing on any other cell (Tab included) drops it; its
+  keys act only from a cell inside it. A Shift+press anchors at the cell
+  that has focus at that moment (none, focus being elsewhere, makes it
+  a plain press), and the focused cell's row stays painted however far
+  the range scrolls, a focus move re-rendering nothing. A PASTE of text that is not copied cells (no tab, no
+  line break, no leading quote) is one value, written as it reads; copied cells (`grid/lib/cell-paste`) are
+  laid out cell for cell from the focused cell, or a range's top-left,
+  going right and down, in ONE many-row write
+  (`PATCH /v1/sheets/{id}/rows`: one request, one transaction, and one
+  toast, after it answers, for every cell it left undone: the ones the
+  type skipped, the first one's reason named, and the ones the grid
+  could not place; a sheet's many-row writes run in
+  the order asked, each waiting for the one before it; a gesture over
+  `MAX_ROWS_PER_CELLS_WRITE` rows is not sent, never split, and says
+  so before anything moves); one value pasted over a range
+  fills it; a blank field lands nowhere (a paste never clears); a cell
+  landing past the loaded rows or columns, or in a column no person
+  writes, is skipped and counted in that one toast; the block shows as the
+  range. A right-click (or Shift+F10, the Menu key) inside a range opens
+  its menu: Copy cells, Paste, Clear cells, and Delete rows for every row
+  it spans, asked first. The CELL
   DETAILS panel (`sheet/cell-details`, LAYOUT.md rule 6) is the
   sheet's state, docked beside the scroll region: a press on an
   agent's cell opens it, a press on any other closes it, the arrows
@@ -158,7 +187,9 @@ violation shipped once and got caught).
   value for the cell: Delete or Backspace on a focused cell (one per
   press, never a held key's repeats), Clear cell in the right-click
   menu, or an edit committed blank, all through the one
-  `CellActions.clear` and the one `clearable` predicate
+  `CellActions.clear`; Delete or Clear cells over a range is one
+  many-row write of every clearable cell in it; every one of them asks the one
+  `clearable` predicate
   (`grid/lib/cell-clear`): a column a person writes, something there to
   clear (a value, or an AI cell's record without one), and never a cell
   being filled, since the open run would land into it. An editor that
@@ -241,8 +272,9 @@ violation shipped once and got caught).
   button); the inline form takes the destructive verb's own place in a
   bar (a page footer, the sheet toolbar's action slot) and the bar's
   other actions stay where they are. Four acts open `ConfirmDialog`,
-  the one modal, holding the same form: a row's delete, chosen from a
-  menu that is gone when the question is asked (no slot); the
+  the one modal, holding the same form: a row's delete (or the rows a
+  cell range spans), chosen from a menu that is gone when the question
+  is asked (no slot); the
   selection's delete, whose verb sits in the floating pill (a slot too
   small for the form, floating over the very rows it names, so the two
   deletes ask the same way rather than one of them growing under the
@@ -289,8 +321,9 @@ per action across the product, so a person learns the vocabulary once.
 - **Delete** destroys an object (Delete sheet, Delete agent, Delete
   column, Delete destination); **Remove** takes a part away from a
   parent and leaves it existing elsewhere. **Revoke** is a key's own
-  verb. **Clear** empties a cell and leaves the cell (Clear cell), with
-  no confirm: it reaches one cell. The confirm ritual asks a {verb} +
+  verb. **Clear** empties a cell and leaves the cell (Clear cell, Clear
+  cells over a range), with no confirm: the cells stay, only their
+  values go, and a range is picked by hand before it is cleared. The confirm ritual asks a {verb} +
   {noun} question ("Revoke this key?"), says the consequence in one
   line, and offers Cancel beside the one-word verb.
 - **Save** persists an edit of something that already exists, alone

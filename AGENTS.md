@@ -291,17 +291,22 @@ live in a separate private repo.
   it): a
   node kind's run reaction (`NodeProcessor.on_run_landed`, one write
   per column the node fills); a person's typed value is a `TypedWrite`
-  (the row cells PATCH, through `sheets/operations/set_cells.py`: the
-  ONE write that replaces a value already there, refused rather than
-  flagged when the type does not fit, and refused on an IMMUTABLE
-  column, whose values arrive with the row: `immutable` is a flag on
-  any column, beside its `type` (the data) and its `kind` (who fills
-  it); it owes the workflow the
+  (the row cells PATCH for one row, the rows PATCH for many at once (a
+  pasted block, a cleared range), both through ONE operation,
+  `sheets/operations/set_cells.py`: the ONE write that replaces a value
+  already there, one transaction per gesture with every named row
+  locked first in id order, refused on an IMMUTABLE column, whose
+  values arrive with the row: `immutable` is a flag on any column,
+  beside its `type` (the data) and its `kind` (who fills it); a value
+  that does not fit the type refuses the one-row write rather than
+  being flagged, and is skipped and reported by the many-row one, its
+  row's other cells landing; it owes the workflow the
   COMPLETE reaction, barriers only, never the next node, which runs
   when the person asks). A CLEAR is the other half of that PATCH: a
   blank value empties its cell, the value off the row and the cell's
-  record deleted (`SheetService.clear_cells`, in the same transaction
-  as the request's writes and the landing's lock order), so the cell
+  record deleted (`SheetService.clear_cells`, many rows in a fixed
+  number of statements, in the same transaction as the request's
+  writes and the landing's lock order), so the cell
   reads as never attempted and a fill reaches it again. A clear starts
   nothing: a cleared cell downstream of a barrier waits for a fill path
   of its own, a run already open for the cell still lands into it

@@ -25,8 +25,9 @@ reports; review against this list before adding a component.
 6. **Drawers and inline editing, not modals.** Pinned header/footer,
    scrollable body; footer buttons submit body forms via the `form`
    attribute. The one modal is `ConfirmDialog`, for four acts and no
-   other: a row's delete, chosen from a menu that is gone
-   when the question is asked, so it has no slot to confirm in; the
+   other: a row's delete (or the rows a cell range spans), chosen from
+   a menu that is gone when the question is asked, so it has no slot
+   to confirm in; the
    selection's delete, whose verb sits in the floating selection
    pill, a slot too small to hold a question, a consequence and two
    answers, and one that floats over the rows it names, so growing it

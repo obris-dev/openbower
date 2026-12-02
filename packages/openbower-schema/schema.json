@@ -1946,6 +1946,39 @@
       "title": "RowsAdded",
       "type": "object"
     },
+    "RowsCellsSet": {
+      "description": "The many-row cells write receipt: the rows written, as they now\nread with their states and in the order asked, so the sheet swaps\nthem in without a re-read; the cells skipped for their type; and the rows that were\ngone by the time the write landed.",
+      "properties": {
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/SheetRowWire"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "skipped": {
+          "items": {
+            "$ref": "#/$defs/SkippedCellWire"
+          },
+          "title": "Skipped",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows",
+        "skipped",
+        "missing"
+      ],
+      "title": "RowsCellsSet",
+      "type": "object"
+    },
     "RowsDeleted": {
       "description": "The rows-delete receipt: how many went, and the sheet's count\nafter, so the caller's footer moves without a re-read.",
       "properties": {
@@ -2613,6 +2646,30 @@
         "items"
       ],
       "title": "SignalsPage",
+      "type": "object"
+    },
+    "SkippedCellWire": {
+      "description": "A cell a many-row write skipped: its value is outside the\ncolumn's type; `detail` is the server's sentence for it.",
+      "properties": {
+        "column_key": {
+          "title": "Column Key",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "row_id": {
+          "title": "Row Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "row_id",
+        "column_key",
+        "detail"
+      ],
+      "title": "SkippedCellWire",
       "type": "object"
     },
     "SyncKeyReconnected": {
@@ -3333,6 +3390,7 @@
     "DEFAULT_WEBHOOK_CADENCE_SECONDS": 900,
     "FREE_SEARCH_FILL_BUDGET": 768,
     "MAX_API_KEYS": 50,
+    "MAX_ROWS_PER_CELLS_WRITE": 1024,
     "MAX_SHEET_COLUMNS": 70,
     "MAX_TOOL_CALLS": 6,
     "MAX_WEBHOOK_DESTINATIONS": 32,

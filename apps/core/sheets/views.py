@@ -30,9 +30,11 @@ from openbower_schema.sheets import (
     ImportResult,
     PlainColumn,
     RowsAdded,
+    RowsCellsSet,
     RowsDeleted,
     SheetRowsPage,
     SheetsPage,
+    SkippedCellWire,
 )
 from openbower_schema.webhooks import WebhookColumnPreviewResponse, WebhookColumnTestResponse
 from resource_server import MachineTokenAuthentication
@@ -57,7 +59,7 @@ from .ingest.refusals import PUSH_REFUSALS, push_refusal
 from .models import Folder, Sheet
 from .operations.append_rows import AppendRowsOperation, SheetNotAppendable
 from .operations.import_csv import CsvTooLarge, CsvUnusable, ImportCsvOperation
-from .operations.set_cells import SetCellsOperation
+from .operations.set_cells import SetCellsOperation, SetRowsCellsOperation
 from .rows import rows_without_external_ids
 from .serializers import (
     AiColumnRequest,
@@ -69,6 +71,7 @@ from .serializers import (
     IngestRequest,
     RowCellsPatchRequest,
     RowsAddRequest,
+    RowsCellsPatchRequest,
     RowsDeleteRequest,
     SheetCreateRequest,
     SheetPatchRequest,
@@ -327,6 +330,35 @@ class SheetRowsView(_ScopedView):
         rows = [row_wire(row, states.get(str(row.id), {})) for row in report.created]
         receipt = RowsAdded(added=report.added, row_count=target_sheet.row_count, rows=rows)
         return Response(receipt.model_dump(), status=201)
+
+    def patch(self, request: Request, id: str) -> Response:
+        """A person setting cells on many rows in one write (a pasted
+        block, a cleared range): 200 with the rows as they now read, the
+        cells skipped because the type refused their value, and the rows that were gone.
+        A column no person can set refuses the whole write: the
+        {error, detail} envelope at 400."""
+        target_sheet = self._sheet_or_404(id)
+        serializer = RowsCellsPatchRequest(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = [(item["row_id"], item["data"]) for item in serializer.validated_data["rows"]]
+        try:
+            report = SetRowsCellsOperation(
+                account_id=self.request.user.account_id, target_sheet=target_sheet, rows=rows
+            ).run()
+        except CellRefused as e:
+            return Response({"error": e.code, "detail": str(e)}, status=400)
+        except SheetNotFound as e:
+            raise NotFound("no sheet with that id") from e
+        states = self.fills.cell_states_for_rows(target_sheet, report.rows)
+        receipt = RowsCellsSet(
+            rows=[row_wire(row, states.get(str(row.id), {})) for row in report.rows],
+            skipped=[
+                SkippedCellWire(row_id=skip.row_id, column_key=skip.column_key, detail=skip.detail)
+                for skip in report.skipped
+            ],
+            missing=report.missing,
+        )
+        return Response(receipt.model_dump())
 
     def delete(self, request: Request, id: str) -> Response:
         """The rows named, or every row but the ones named: the sheet's

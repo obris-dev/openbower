@@ -49,6 +49,7 @@ from openbower_schema import (
     NodeRunWire,
     PreviewRunWire,
     RowsAdded,
+    RowsCellsSet,
     RowsDeleted,
     SheetDetail,
     SheetRowsPage,
@@ -59,6 +60,7 @@ from openbower_schema import (
     SignalsCatalog,
     SignalsPage,
     SignalWebhook,
+    SkippedCellWire,
     SyncKeyReconnected,
     WebhookAttemptWire,
     WebhookColumnConfigWire,
@@ -89,7 +91,12 @@ from openbower_schema.fills import (
     SETTLED_CELL_STATES,
 )
 from openbower_schema.runs import NODE_RUN_STALE_SECONDS, OPEN_NODE_RUN_STATES
-from openbower_schema.sheets import MAX_SHEET_COLUMNS, RESERVED_COLUMN_KEYS, SHEET_LABEL_MAX_LENGTH
+from openbower_schema.sheets import (
+    MAX_ROWS_PER_CELLS_WRITE,
+    MAX_SHEET_COLUMNS,
+    RESERVED_COLUMN_KEYS,
+    SHEET_LABEL_MAX_LENGTH,
+)
 from openbower_schema.webhooks import (
     DEFAULT_WEBHOOK_CADENCE_SECONDS,
     MAX_WEBHOOK_DESTINATIONS,
@@ -143,6 +150,8 @@ CONTRACT_MODELS: list[type[Any]] = [
     PreviewRunWire,
     NodeRunWire,
     RowsAdded,
+    RowsCellsSet,
+    SkippedCellWire,
     RowsDeleted,
     WebhookAttemptWire,
     WebhookColumnConfigWire,
@@ -194,6 +203,7 @@ def build_schema() -> dict[str, Any]:
         "x-constants": {
             "API_KEY_NAME_MAX_LENGTH": API_KEY_NAME_MAX_LENGTH,
             "MAX_SHEET_COLUMNS": MAX_SHEET_COLUMNS,
+            "MAX_ROWS_PER_CELLS_WRITE": MAX_ROWS_PER_CELLS_WRITE,
             "SHEET_LABEL_MAX_LENGTH": SHEET_LABEL_MAX_LENGTH,
             "RESERVED_COLUMN_KEYS": sorted(RESERVED_COLUMN_KEYS),
             # The one signal type that is not a hosted type key: `type` is a

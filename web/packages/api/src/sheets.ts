@@ -23,6 +23,7 @@ import {
   SheetsPageSchema,
   SheetSummarySchema,
   RowsAddedSchema,
+  RowsCellsSetSchema,
   RowsDeletedSchema,
   WebhookColumnConfigWireSchema,
   WebhookColumnPreviewResponseSchema,
@@ -193,6 +194,9 @@ export type ToolStatus = (typeof TOOL_STATUSES)[ToolKey][number];
 // the per-row retry patience and per-run search bound the consent
 // footer cites.
 export const ROW_LEASE_STALE_SECONDS = WIRE_CONSTANTS.ROW_LEASE_STALE_SECONDS;
+/** The rows one many-row cells write may name; a larger gesture is not
+ * sent (never split, so it stays one write). */
+export const MAX_ROWS_PER_CELLS_WRITE = WIRE_CONSTANTS.MAX_ROWS_PER_CELLS_WRITE;
 // The SETTLED partition of CellState, off the contract document: the
 // model's own verdicts, how the sheet SPEAKS (a quiet word rather than
 // a warning), not what a fill targets: no attempted cell is re-asked.
@@ -438,6 +442,25 @@ export async function setSheetRowCells(
   const res = await http.patch(apiRoutes.sheets.row(id, rowId), TolerantSheetRowSchema, { data });
   if (res.status !== "ok") return res;
   return { ...res, data: renderableRow(res.data as TolerantSheetRow) };
+}
+
+const TolerantRowsCellsSetSchema = RowsCellsSetSchema.extend({ rows: z.array(TolerantSheetRowSchema) });
+export type RenderableRowsCellsSet = Omit<z.infer<typeof RowsCellsSetSchema>, "rows"> & {
+  rows: RenderableSheetRow[];
+};
+
+/** A person's cell values on many rows in ONE write (a pasted block, a
+ * cleared range): the rows written come back with their states to swap
+ * in; a value outside its column's type is skipped and listed in
+ * `refused` with the server's sentence; a row gone meanwhile is in
+ * `missing`. A column no person can set refuses the whole write. */
+export async function setSheetRowsCells(
+  id: string,
+  rows: { row_id: string; data: Record<string, string> }[],
+): Promise<ApiResult<RenderableRowsCellsSet>> {
+  const res = await http.patch(apiRoutes.sheets.rows(id), TolerantRowsCellsSetSchema, { rows });
+  if (res.status !== "ok") return res;
+  return { ...res, data: { ...res.data, rows: res.data.rows.map(renderableRow) } };
 }
 
 // The contract's level enum, out of the details' nullable field.
