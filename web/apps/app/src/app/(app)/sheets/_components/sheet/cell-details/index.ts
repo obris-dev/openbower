@@ -4,5 +4,5 @@
 // index is what the rest of the sheet may reach for.
 export { CellDetailsPanel, type DetailsTarget } from "./cell-details-panel";
 export { cellKey, SELECT_HOW, useCellDetails, type CellDetails, type CellRef, type SelectHow } from "./use-cell-details";
-export { hasDetails, opensDetails, unconfirmedAnswer } from "./lib/details-view";
-export { UNCONFIRMED_LABEL, VIEW_DETAILS } from "./lib/confidence";
+export { cellVersion, hasDetails, opensDetails, unconfirmedAnswer, type CellDraft } from "./lib/details-view";
+export { EDIT_IN_DETAILS, UNCONFIRMED_LABEL, VIEW_DETAILS } from "./lib/confidence";

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { RenderableSheetRow, SheetColumn } from "@bower/api";
 
-import { cellVersion, detailsView, hasDetails, isFixing, opensDetails, unconfirmedAnswer } from "./details-view.ts";
+import { cellVersion, detailsView, hasDetails, isDraftLive, opensDetails, unconfirmedAnswer } from "./details-view.ts";
 
 const company: SheetColumn = { key: "company", label: "Company", type: "text", kind: "plain", immutable: true };
 const founder: SheetColumn = { key: "founder", label: "Founder", type: "text", kind: "ai", immutable: false, node_id: "n", current_fill_id: "" };
@@ -26,7 +26,7 @@ test("a value-holding cell has details, a send cell does not", () => {
 
 test("the row is named by its first plain column, never the cell itself", () => {
   const view = detailsView([company, founder], founder, row({ company: "Acme", founder: "Jane Doe" }));
-  assert.deepEqual(view, { rowLabel: "Acme", value: "Jane Doe", unconfirmed: "", fixable: false, agent: true });
+  assert.deepEqual(view, { rowLabel: "Acme", value: "Jane Doe", unconfirmed: "", editable: true, agent: true });
   assert.equal(detailsView([company, founder], company, row({ company: "Acme" })).rowLabel, "");
 });
 
@@ -52,23 +52,34 @@ test("a cell's version moves with what it holds, never with another column", () 
   assert.notEqual(cellVersion(unsure("Jane"), "founder"), cellVersion(unsure("Janet"), "founder"));
 });
 
-test("an unconfirmed answer can be fixed before it is used, a checkbox's cannot", () => {
+test("what a writable cell shows is edited in its details, a checkbox's is not", () => {
   const unsure = (column: SheetColumn, answer: string) =>
     detailsView([column], column, row({}, { [column.key]: { state: "unverified", tools: {}, unconfirmed: answer } }));
-  assert.equal(unsure(founder, "Jane Doe").fixable, true);
+  assert.equal(unsure(founder, "Jane Doe").editable, true);
   const fit: SheetColumn = { ...founder, key: "fit", type: "checkbox" };
-  assert.equal(unsure(fit, "false").fixable, false);
-  // A value on the sheet is the person's to edit in the cell, not here.
-  assert.equal(detailsView([founder], founder, row({ founder: "Jane Doe" })).fixable, false);
+  assert.equal(unsure(fit, "false").editable, false);
+  // FAILS if a set answer loses its edit: the grid opens no editor on an AI cell.
+  assert.equal(detailsView([founder], founder, row({ founder: "Jane Doe" })).editable, true);
+  // FAILS if a plain value loses its edit beside the whole text.
+  const notes: SheetColumn = { ...company, key: "notes", immutable: false };
+  assert.equal(detailsView([notes], notes, row({ notes: "Met at a conference" })).editable, true);
+  // A value that arrives with the row is no one's to edit.
+  assert.equal(detailsView([company], company, row({ company: "Acme" })).editable, false);
+  // FAILS if a blank agent answer loses its only typed way in: the grid
+  // opens no editor on an AI cell.
+  assert.equal(detailsView([founder], founder, row({})).editable, true);
 });
 
-test("a fix lives only against the answer it was opened on", () => {
-  const fix = { from: "Jane Doe", text: "Jane A. Doe" };
-  assert.equal(isFixing(fix, "Jane Doe"), true);
-  // FAILS if old text comes back over a new answer, or over a value.
-  assert.equal(isFixing(fix, "John Roe"), false);
-  assert.equal(isFixing(fix, ""), false);
-  assert.equal(isFixing(undefined, "Jane Doe"), false);
+test("a draft lives only against the version it was opened on", () => {
+  const unsure = row({}, { founder: { state: "unverified", tools: {}, unconfirmed: "Jane Doe" } });
+  const draft = { from: cellVersion(unsure, "founder"), text: "Jane A. Doe" };
+  assert.equal(isDraftLive(draft, cellVersion(unsure, "founder")), true);
+  // FAILS if old text comes back over a new answer, or over a value that
+  // landed, the very text the draft was opened on included.
+  const renamed = row({}, { founder: { state: "unverified", tools: {}, unconfirmed: "John Roe" } });
+  assert.equal(isDraftLive(draft, cellVersion(renamed, "founder")), false);
+  assert.equal(isDraftLive(draft, cellVersion(row({ founder: "Jane Doe" }), "founder")), false);
+  assert.equal(isDraftLive(undefined, cellVersion(unsure, "founder")), false);
 });
 
 test("only an agent's blank unverified cell has an unconfirmed answer", () => {

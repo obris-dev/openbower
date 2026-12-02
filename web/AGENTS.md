@@ -119,30 +119,42 @@ violation shipped once and got caught).
   bar floating over the scroll region (`selection-bar`) holds the
   count, Deselect, Delete rows and the selection's confirm dialog.
   The right-click menu stays one row's. Typing is the second write
-  path through PATCH row cells: a focused cell opens its own editor
-  (`grid/cell-editor`, the rename field's keys: Enter commits and
-  stays, Escape cancels, Tab commits and moves, blur commits) on a
-  printable key (typing replaces) or Enter / F2 (edit what it shows); the
-  arrows move between cells and Tab between editable ones
+  path through PATCH row cells: a focused cell a person writes opens
+  its own editor (`grid/cell-editor`, a box over the cell that grows
+  to show the whole value, up or left where the grid has no room below
+  or right (`grid/lib/editor-placement`); the rename field's keys,
+  Enter commits and stays, Escape cancels, Tab commits and moves, blur
+  commits, plus Shift+Enter for a new line where the type takes one
+  (text only, `cell-lines`; elsewhere it saves and a pasted block lands
+  as one line); its expand icon moves the draft, unsaved, into the
+  cell's details) on a printable key (typing replaces), Enter, F2 or a
+  double-click (edit what it shows). An AI cell opens no editor in the
+  grid: its answer is edited in its details, beside its reason, so
+  Enter opens them and moves focus in, F2 opens their edit on what the
+  cell shows, and a printable key opens it on that key. Enter or a
+  double-click on a cell no person writes opens its details to read. The arrows move between cells and Tab between editable ones
   (`grid/lib/cell-navigation`, the one predicate with paste); Space
-  opens the focused cell's details instead of an edit. The CELL
+  opens the focused cell's details to read, focus staying on the
+  cell. The CELL
   DETAILS panel (`sheet/cell-details`, LAYOUT.md rule 6) is the
   sheet's state, docked beside the scroll region: a press on an
   agent's cell opens it, a press on any other closes it, the arrows
-  carry it along, Space or View details (the right-click menu) opens
-  it on any cell, and Escape or its own button closes it, focus back
-  on the cell. Use answer, in the panel, is the third write path
-  through PATCH row cells: an unverified cell's unconfirmed answer
-  written as the person's own value, as it reads or fixed first (Edit
-  answer opens it in a box with the editor's keys: Enter saves,
-  Shift+Enter is a new line, Escape leaves the fix; a blank fix saves
-  nothing). An unsaved fix is the sheet's, held per cell beside the
-  open cell, so a press elsewhere and back finds it; it lives only
-  against the answer it was opened on, and a reload drops it. Enter,
-  F2 or a double-click on the cell opens the grid's editor on what the
-  cell shows, the answer included (`unconfirmedAnswer`, the one read of
-  it): committed unchanged it writes nothing, so using the answer stays
-  its own act. A CLEAR is the fourth, a blank
+  carry it along (focus staying on the grid), Space or View details
+  (the right-click menu) opens it on any cell, and Escape or its own
+  button closes it, focus back on the cell. Its pencil (Edit answer on
+  an agent's cell, Edit value on a plain one, on any column a person
+  writes, an empty cell included) opens what the cell shows in a box
+  with the editor's keys: Enter saves, Shift+Enter is a new line where
+  the type takes one, Escape leaves the edit; a blank edit saves
+  nothing, and one saved unchanged over a value writes nothing. Use
+  answer, in the panel, is the third write path through PATCH row
+  cells: an unverified cell's unconfirmed answer written as the
+  person's own value, as it reads or edited first with the pencil.
+  An unsaved edit is the sheet's, held per cell beside the open cell,
+  so a press elsewhere and back finds it; it lives only against the
+  cell's version it was opened on (`cellVersion`: a value landing or a
+  new answer retires it, the same text included), and a reload drops
+  it. A CLEAR is the fourth, a blank
   value for the cell: Delete or Backspace on a focused cell (one per
   press, never a held key's repeats), Clear cell in the right-click
   menu, or an edit committed blank, all through the one

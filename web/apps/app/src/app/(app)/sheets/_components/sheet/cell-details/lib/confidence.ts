@@ -30,6 +30,8 @@ export function levelWord(level: CellDetail["level"]): string {
 export const UNCONFIRMED_LABEL = "Unconfirmed answer";
 export const USE_ANSWER = "Use answer";
 export const EDIT_ANSWER = "Edit answer";
+export const EDIT_VALUE = "Edit value";
+export const EDIT_IN_DETAILS = "Edit in details";
 export const NOT_ON_SHEET = "Not on the sheet yet";
 export const DETAIL_FAILED = "Couldn't load this answer's details.";
 export const VIEW_DETAILS = "View details";

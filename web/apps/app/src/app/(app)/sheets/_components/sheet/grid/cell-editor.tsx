@@ -1,16 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import type { ColumnType } from "@bower/api";
+import { cn, IconButton } from "@bower/ui";
+import { Maximize2 } from "lucide-react";
+
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 
 import { useCellActions } from "./cell-actions";
+import { asTyped, takesLines } from "../../../../_components/cell-lines";
+import { EDIT_IN_DETAILS } from "../cell-details";
 import { useCellEditing } from "./cell-editing";
+import { placeEditor, type EditorPlacement } from "./lib/editor-placement";
 
-/** The cell's own editor: an input filling the cell, mounted when the
- * cell starts editing (so autoFocus lands), holding the draft. Enter
- * commits and leaves focus on the cell; Escape closes with nothing
- * written; Tab commits and moves to the next editable cell (Shift+Tab
- * the previous); clicking away commits. A blank draft CLEARS the cell
- * (an AI cell is left to fill again) when the cell is `clearable`, and
+/** The cell's own editor: a box over the cell, at least its width and
+ * growing to the draft's height, so a long value reads whole. Mounted
+ * when the cell starts editing (so autoFocus lands), holding the draft.
+ * Enter commits and leaves focus on the cell; Shift+Enter is a new line
+ * where the type takes one (text); its expand icon moves the draft,
+ * unsaved, to the cell's details; Escape closes with nothing written;
+ * Tab commits and moves to the next editable cell (Shift+Tab the
+ * previous); clicking away commits. A blank draft CLEARS the cell
+ * when the cell is `clearable`, and
  * on one being filled closes with nothing written; a draft equal to
  * the value is no write. A refusal on Enter keeps the editor
  * open with the draft, the sheet's toast saying why, so the value
@@ -28,6 +38,8 @@ export function CellEditor({
   initial,
   current,
   clearable,
+  version,
+  type,
 }: {
   rowId: string;
   columnKey: string;
@@ -36,11 +48,31 @@ export function CellEditor({
   /** Whether a blank draft may clear the cell (`clearable`, read off
    * the cell as the editor renders). */
   clearable: boolean;
+  /** The cell's version (`cellVersion`), which a draft handed to the
+   * details lives against. */
+  version: string;
+  /** The column's type: one that takes no new lines reads Shift+Enter
+   * as Enter and a pasted block as one line. */
+  type: ColumnType;
 }) {
   const actions = useCellActions();
   const editing = useCellEditing();
   const [draft, setDraft] = useState(initial);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<EditorPlacement | null>(null);
+  // Measured before the first paint: the grid clips what overflows it,
+  // and the sticky bands and gutter cover its top and left.
+  useLayoutEffect(() => {
+    const cell = boxRef.current?.parentElement;
+    const grid = cell?.closest("[data-grid-id]");
+    if (!cell || !grid) return;
+    const bounds = grid.getBoundingClientRect();
+    const bands = [...grid.querySelectorAll("[data-sticky-top]")].map((band) => band.getBoundingClientRect().bottom);
+    const gutter = cell.parentElement?.firstElementChild?.getBoundingClientRect().right ?? bounds.left;
+    const area = { top: Math.max(bounds.top, ...bands), bottom: bounds.bottom, left: gutter, right: bounds.right };
+    setPlace(placeEditor(cell.getBoundingClientRect(), area));
+  }, []);
   // Settled once: a close moves focus, which blurs, which must not
   // commit a second time; a commit in flight must not start another.
   const settledRef = useRef(false);
@@ -98,12 +130,12 @@ export function CellEditor({
     return outcome.ok;
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // A key that belongs to an open composition (a CJK input method
     // picking a candidate) is not the editor's: Enter takes the
     // candidate, Escape drops it. Safari reports the key as 229.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && (!event.shiftKey || !takesLines(type))) {
       event.preventDefault();
       void commit().then((ok) => {
         if (ok) settle(true);
@@ -122,28 +154,61 @@ export function CellEditor({
     }
   }
 
-  function onBlur(_event: FocusEvent<HTMLInputElement>) {
+  function onBlur(_event: FocusEvent<HTMLTextAreaElement>) {
     if (settledRef.current) return;
     void commit().then(() => settle(false));
   }
 
+  function expand() {
+    // The draft moves to the details' box unsaved, where focus lands;
+    // nothing is written until it is saved there.
+    if (settledRef.current || busyRef.current || !actions) return;
+    actions.editDetails(rowId, columnKey, { from: version, text: draft });
+    settle(false);
+  }
+
   return (
-    <input
-      ref={inputRef}
-      autoFocus
-      aria-label="Cell value"
-      value={draft}
-      onChange={(event) => {
-        draftRef.current = event.target.value;
-        setDraft(event.target.value);
-      }}
-      onKeyDown={onKeyDown}
-      onBlur={onBlur}
-      onFocus={(event) => {
-        const end = event.currentTarget.value.length;
-        event.currentTarget.setSelectionRange(end, end);
-      }}
-      className="absolute inset-0 h-full w-full bg-surface px-2 text-sm text-foreground tabular-nums outline-none ring-2 ring-inset ring-signal"
-    />
+    // Floats over the rows around it, at least the column's width, so
+    // the whole value reads while it is edited.
+    <div
+      ref={boxRef}
+      className={cn(
+        "absolute z-20 rounded-sm bg-surface shadow-lg ring-2 ring-inset ring-signal",
+        place?.up ? "bottom-0" : "top-0",
+        place?.leftward ? "right-0" : "left-0",
+        place === null && "invisible",
+      )}
+      style={{ width: place?.width }}
+    >
+      <textarea
+        ref={inputRef}
+        autoFocus
+        aria-label="Cell value"
+        value={draft}
+        onChange={(event) => {
+          const text = asTyped(type, event.target.value);
+          draftRef.current = text;
+          setDraft(text);
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={onBlur}
+        onFocus={(event) => {
+          const end = event.currentTarget.value.length;
+          event.currentTarget.setSelectionRange(end, end);
+        }}
+        style={{ maxHeight: place?.maxHeight }}
+        className="block min-h-9 w-full resize-none bg-transparent p-2 pr-9 text-sm text-foreground tabular-nums outline-none [field-sizing:content]"
+      />
+      <IconButton
+        label={EDIT_IN_DETAILS}
+        icon={Maximize2}
+        // Keeps the textarea's focus: a blur would commit and close
+        // before the click lands.
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={expand}
+        tabIndex={-1}
+        className="absolute right-1 top-1 bg-surface"
+      />
+    </div>
   );
 }

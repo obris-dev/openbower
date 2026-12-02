@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { SelectHow } from "../cell-details";
+import type { CellDraft, SelectHow } from "../cell-details";
 
 import type { RowOutcome } from "../use-rows";
 import type { Direction, Over } from "./lib/cell-navigation";
@@ -39,8 +39,11 @@ export type CellActions = {
    * from the gutter or the trailing cell: the row's first cell). */
   deleteRow: (rowId: string, columnKey: string | null) => void;
   /** Open the cell's details panel (Space, View details, an
-   * unconfirmed answer's press). */
-  openDetails: (rowId: string, columnKey: string) => void;
+   * unconfirmed answer's press); `focus` moves the keyboard into it. */
+  openDetails: (rowId: string, columnKey: string, focus?: boolean) => void;
+  /** Open the cell's details on an edit already started (F2 or typing on
+   * an AI cell, whose answer is edited there): its box takes focus. */
+  editDetails: (rowId: string, columnKey: string, draft: CellDraft) => void;
   /** Close the details panel (Escape on a cell); false when none was
    * open, so the key is left to whatever else wants it. */
   closeDetails: () => boolean;

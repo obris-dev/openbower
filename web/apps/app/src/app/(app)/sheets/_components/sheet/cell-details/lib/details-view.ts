@@ -1,6 +1,7 @@
 import type { RenderableSheetRow, SheetColumn } from "@bower/api";
 
 import { isCheckbox } from "../../../../../_components/cell-checkbox.ts";
+import { acceptsPaste } from "../../grid/lib/cell-clipboard.ts";
 
 /** A cell the details panel can read: one that holds a value (a plain
  * or an AI cell). A webhook cell IS its send state, and a kind this
@@ -9,9 +10,10 @@ export function hasDetails(column: SheetColumn): boolean {
   return column.kind === "plain" || column.kind === "ai";
 }
 
-/** The key that opens a focused cell's details: Space alone. Every other
- * printable key still starts an edit (a checkbox cell has none to
- * start), and a chord is the browser's. */
+/** The key that opens a focused cell's details to read: Space alone.
+ * Every other printable key starts an edit (in the grid, or in an AI
+ * cell's details; a checkbox cell has none to start), and a chord is
+ * the browser's. */
 export function opensDetails(event: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }): boolean {
   return event.key === " " && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
 }
@@ -23,9 +25,11 @@ export type DetailsView = {
   value: string;
   /** An unverified cell's answer, shown in place of a value. */
   unconfirmed: string;
-  /** Whether the unconfirmed answer can be fixed before it is used: a
-   * checkbox's has no text to fix; it is used, then set in the grid. */
-  fixable: boolean;
+  /** Whether the cell is edited here: any column a person may write,
+   * an empty cell included (a blank agent answer is the one most often
+   * filled by hand). A checkbox's has no text to edit; it is set in the
+   * grid. */
+  editable: boolean;
   /** Whether an agent fills the cell, so its run has something to say. */
   agent: boolean;
 };
@@ -46,20 +50,20 @@ export function detailsView(columns: SheetColumn[], column: SheetColumn, row: Re
     rowLabel: named ? (row.data[named.key] ?? "") : "",
     value,
     unconfirmed,
-    fixable: unconfirmed !== "" && !isCheckbox(column),
+    editable: !isCheckbox(column) && acceptsPaste(column),
     agent: column.kind === "ai",
   };
 }
 
-/** A fix of an unconfirmed answer, typed but not yet saved: `from` is
- * the answer it was opened on. */
-export type AnswerFix = { from: string; text: string };
+/** An edit of what a cell shows, typed but not yet saved: `from` is the
+ * cell's version (`cellVersion`) when it was opened. */
+export type CellDraft = { from: string; text: string };
 
-/** Whether a fix is still live: only against the answer it was opened
- * on, so a value landing or a new answer retires it rather than
- * bringing old text back over an answer the person has not read. */
-export function isFixing(fix: AnswerFix | undefined, unconfirmed: string): fix is AnswerFix {
-  return fix !== undefined && unconfirmed !== "" && fix.from === unconfirmed;
+/** Whether a draft is still live: only against the version it was opened
+ * on, so a value landing or a new answer retires it rather than bringing
+ * old text back over one the person has not read, the same text included. */
+export function isDraftLive(draft: CellDraft | undefined, version: string): draft is CellDraft {
+  return draft !== undefined && draft.from === version;
 }
 
 /** What one cell holds, as a string that changes whenever its value,

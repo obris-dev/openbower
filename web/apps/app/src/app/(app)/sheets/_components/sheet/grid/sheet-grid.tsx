@@ -263,7 +263,11 @@ export function SheetGrid({
       toggle: (rowId, columnKey, value) => writeCell(rowId, columnKey, value, "toggle"),
       focusNeighbour,
       deleteRow: (rowId, columnKey) => setConfirming({ rowId, columnKey, busy: false }),
-      openDetails: (rowId, columnKey) => details?.show({ rowId, columnKey }),
+      openDetails: (rowId, columnKey, focus) => details?.show({ rowId, columnKey }, focus),
+      editDetails: (rowId, columnKey, draft) => {
+        details?.setDraft({ rowId, columnKey }, draft);
+        details?.show({ rowId, columnKey });
+      },
       closeDetails: () => {
         if (!details?.open) return false;
         details.close();
