@@ -30,6 +30,7 @@ export { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 export { ConfirmDialog, ConfirmDialogTitle } from "./confirm-dialog";
 export { ErrorMessage } from "./error-message";
 export { FieldError } from "./field-error";
+export { IconButton } from "./icon-button";
 export { Input } from "./input";
 export { Label } from "./label";
 export { LocalTime } from "./local-time";

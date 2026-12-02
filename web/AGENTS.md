@@ -122,7 +122,7 @@ violation shipped once and got caught).
   path through PATCH row cells: a focused cell opens its own editor
   (`grid/cell-editor`, the rename field's keys: Enter commits and
   stays, Escape cancels, Tab commits and moves, blur commits) on a
-  printable key (typing replaces) or Enter / F2 (edit the value); the
+  printable key (typing replaces) or Enter / F2 (edit what it shows); the
   arrows move between cells and Tab between editable ones
   (`grid/lib/cell-navigation`, the one predicate with paste); Space
   opens the focused cell's details instead of an edit. The CELL
@@ -133,7 +133,16 @@ violation shipped once and got caught).
   it on any cell, and Escape or its own button closes it, focus back
   on the cell. Use answer, in the panel, is the third write path
   through PATCH row cells: an unverified cell's unconfirmed answer
-  written as the person's own value. A CLEAR is the fourth, a blank
+  written as the person's own value, as it reads or fixed first (Edit
+  answer opens it in a box with the editor's keys: Enter saves,
+  Shift+Enter is a new line, Escape leaves the fix; a blank fix saves
+  nothing). An unsaved fix is the sheet's, held per cell beside the
+  open cell, so a press elsewhere and back finds it; it lives only
+  against the answer it was opened on, and a reload drops it. Enter,
+  F2 or a double-click on the cell opens the grid's editor on what the
+  cell shows, the answer included (`unconfirmedAnswer`, the one read of
+  it): committed unchanged it writes nothing, so using the answer stays
+  its own act. A CLEAR is the fourth, a blank
   value for the cell: Delete or Backspace on a focused cell (one per
   press, never a held key's repeats), Clear cell in the right-click
   menu, or an edit committed blank, all through the one

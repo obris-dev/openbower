@@ -1,3 +1,5 @@
+import type { SheetColumn } from "@bower/api";
+
 // The ONE home for a checkbox cell's stored values and how one reads
 // where no box is drawn (the details panel, an unconfirmed answer, an
 // agent's test run): display only, so copy, export and every sender
@@ -9,6 +11,10 @@
 export const CHECKBOX = { CHECKED: "true", UNCHECKED: "false" } as const;
 
 const SHOWN: Readonly<Record<string, string>> = { [CHECKBOX.CHECKED]: "Yes", [CHECKBOX.UNCHECKED]: "No" };
+
+export function isCheckbox(column: Pick<SheetColumn, "type">): boolean {
+  return column.type === "checkbox";
+}
 
 export function isChecked(value: string): boolean {
   return value === CHECKBOX.CHECKED;

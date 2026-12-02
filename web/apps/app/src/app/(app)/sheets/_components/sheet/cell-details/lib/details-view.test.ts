@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { RenderableSheetRow, SheetColumn } from "@bower/api";
 
-import { cellVersion, detailsView, hasDetails, opensDetails } from "./details-view.ts";
+import { cellVersion, detailsView, hasDetails, isFixing, opensDetails, unconfirmedAnswer } from "./details-view.ts";
 
 const company: SheetColumn = { key: "company", label: "Company", type: "text", kind: "plain", immutable: true };
 const founder: SheetColumn = { key: "founder", label: "Founder", type: "text", kind: "ai", immutable: false, node_id: "n", current_fill_id: "" };
@@ -26,7 +26,7 @@ test("a value-holding cell has details, a send cell does not", () => {
 
 test("the row is named by its first plain column, never the cell itself", () => {
   const view = detailsView([company, founder], founder, row({ company: "Acme", founder: "Jane Doe" }));
-  assert.deepEqual(view, { rowLabel: "Acme", value: "Jane Doe", unconfirmed: "", agent: true });
+  assert.deepEqual(view, { rowLabel: "Acme", value: "Jane Doe", unconfirmed: "", fixable: false, agent: true });
   assert.equal(detailsView([company, founder], company, row({ company: "Acme" })).rowLabel, "");
 });
 
@@ -50,4 +50,32 @@ test("a cell's version moves with what it holds, never with another column", () 
   assert.notEqual(cellVersion(row({ founder: "Jane" }), "founder"), cellVersion(row({ founder: "Janet" }), "founder"));
   const unsure = (answer: string) => row({}, { founder: { state: "unverified", tools: {}, unconfirmed: answer } });
   assert.notEqual(cellVersion(unsure("Jane"), "founder"), cellVersion(unsure("Janet"), "founder"));
+});
+
+test("an unconfirmed answer can be fixed before it is used, a checkbox's cannot", () => {
+  const unsure = (column: SheetColumn, answer: string) =>
+    detailsView([column], column, row({}, { [column.key]: { state: "unverified", tools: {}, unconfirmed: answer } }));
+  assert.equal(unsure(founder, "Jane Doe").fixable, true);
+  const fit: SheetColumn = { ...founder, key: "fit", type: "checkbox" };
+  assert.equal(unsure(fit, "false").fixable, false);
+  // A value on the sheet is the person's to edit in the cell, not here.
+  assert.equal(detailsView([founder], founder, row({ founder: "Jane Doe" })).fixable, false);
+});
+
+test("a fix lives only against the answer it was opened on", () => {
+  const fix = { from: "Jane Doe", text: "Jane A. Doe" };
+  assert.equal(isFixing(fix, "Jane Doe"), true);
+  // FAILS if old text comes back over a new answer, or over a value.
+  assert.equal(isFixing(fix, "John Roe"), false);
+  assert.equal(isFixing(fix, ""), false);
+  assert.equal(isFixing(undefined, "Jane Doe"), false);
+});
+
+test("only an agent's blank unverified cell has an unconfirmed answer", () => {
+  const unsure = { founder: { state: "unverified" as const, tools: {}, unconfirmed: "Jane Doe" } };
+  // FAILS if an edit opens empty on an answer the grid shows.
+  assert.equal(unconfirmedAnswer(founder, row({}, unsure)), "Jane Doe");
+  assert.equal(unconfirmedAnswer(founder, row({ founder: "Ann Lee" }, unsure)), "");
+  assert.equal(unconfirmedAnswer(company, row({}, { company: unsure.founder })), "");
+  assert.equal(unconfirmedAnswer(founder, row({}, { founder: { state: "filled", tools: {} } })), "");
 });
