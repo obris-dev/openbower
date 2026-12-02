@@ -42,8 +42,9 @@ reports; review against this list before adding a component.
    grid's scroll region (the grid narrows, nothing dims, no focus
    trap), follow the selected cell, and close on their own button or
    Escape; below `sm` the panel covers its content, which has no room
-   for both. Its one edit, fixing an unconfirmed answer, swaps a box
-   in where the answer was read; it is not a form surface.
+   for both. Its one edit, of what the cell shows (a value, an
+   unconfirmed answer, or nothing yet), swaps a box in where it was
+   read; it is not a form surface.
 7. **Pre-paint state via blocking scripts.** Anything the server can't
    know (theme, collapsed chrome) is stamped on `<html>` by a blocking
    inline script first in `<body>` and rendered from CSS keyed on that
@@ -79,7 +80,6 @@ reports; review against this list before adding a component.
    either way, never both. (c) Toasts (`useToast`) are the UI's handle
    for an operation's error (a fill failed, a save bounced), and that
    includes a refused write from an in-place edit, even one with its
-   own Save: a grid cell's editor, the details panel's fix of an
-   answer. The draft stays where it was typed for another try. Tiers
+   own Save: a grid cell's editor, the details panel's edit. The draft stays where it was typed for another try. Tiers
    (a) and (b) are for a form proper (sign-in, a drawer's settings);
    never banner tier c.

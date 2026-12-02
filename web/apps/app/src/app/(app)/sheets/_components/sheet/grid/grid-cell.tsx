@@ -9,7 +9,7 @@ import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { cellHref, cellLinkIsExternal } from "../../../../_components/cell-link";
 import { cellMoment } from "../../../../_components/cell-moment";
 import { cellNumber } from "../../../../_components/cell-number";
-import { hasDetails, opensDetails, SELECT_HOW, unconfirmedAnswer } from "../cell-details";
+import { cellVersion, hasDetails, opensDetails, SELECT_HOW, unconfirmedAnswer } from "../cell-details";
 import { AiCellState, DegradedToolMark, isDegradedFill, type SearchProviderChoice } from "../fill";
 import { WebhookCellState } from "../send-webhook";
 import { useCellActions } from "./cell-actions";
@@ -79,8 +79,11 @@ function Value({ column, value }: { column: SheetColumn; value: string }) {
  * element are how that menu learns which cell was pressed. On a grid
  * that can write, a cell is also where typing lands: a printable key
  * opens the cell's editor with that character (typing replaces),
- * Enter, F2 or a double-click opens it on what the cell shows (its
- * value, or its unconfirmed answer), Delete or
+ * Enter, F2 or a double-click opens it on the value. An AI cell opens
+ * no editor: its answer is edited in its details, beside its reason, so
+ * Enter opens them (focus moving in), F2 opens their edit on what the
+ * cell shows and a printable key on that key. A cell no person writes
+ * opens its details to read on Enter or a double-click. Delete or
  * Backspace clears it when it is `clearable`, the arrows move between
  * cells and Tab between editable ones. A checkbox cell opens no
  * editor: its box or Enter toggles it. */
@@ -100,10 +103,6 @@ export function GridCell({
   const value = row.data[column.key] ?? "";
   const entry = column.kind === "ai" ? row.states?.[column.key] : undefined;
   const state = !value ? entry : undefined;
-  // What an edit opens on: what the cell shows, an unconfirmed answer
-  // included. Committed unchanged it writes nothing, so using an answer
-  // stays its own act.
-  const shown = value || unconfirmedAnswer(column, row);
   const isEditing = editing?.editing?.rowId === row.id && editing.editing.columnKey === column.key;
   const editable = editing !== null && isEditable(column);
   const box = useCheckboxToggle(row.id, column, value);
@@ -156,6 +155,15 @@ export function GridCell({
       actions.openDetails(row.id, column.key);
       return;
     }
+    // Where the grid opens no editor, Enter opens the cell to read: an
+    // AI cell (edited in its details, beside its reason) and a cell no
+    // person writes. A box a person can toggle keeps Enter as its toggle.
+    const toggles = showingBox && editable;
+    if (event.key === "Enter" && !toggles && hasDetails(column) && (column.kind === "ai" || !editable)) {
+      event.preventDefault();
+      actions.openDetails(row.id, column.key, true);
+      return;
+    }
     if (!editable || event.altKey) return;
     if (event.key === "Delete" || event.key === "Backspace") {
       // Clears without opening the editor, as a spreadsheet does. A
@@ -173,9 +181,20 @@ export function GridCell({
       }
       return;
     }
+    if (column.kind === "ai") {
+      // An answer is edited in its details, beside its reason: F2 opens
+      // the box on what the cell shows, a printable key on that key
+      // (typing replaces, as in the grid).
+      const shown = value || unconfirmedAnswer(column, row);
+      const text = event.key === "F2" ? shown : event.key.length === 1 ? event.key : null;
+      if (text === null) return;
+      event.preventDefault();
+      actions.editDetails(row.id, column.key, { from: cellVersion(row, column.key), text });
+      return;
+    }
     if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
-      editing.start({ rowId: row.id, columnKey: column.key, initial: shown });
+      editing.start({ rowId: row.id, columnKey: column.key, initial: value });
     } else if (event.key.length === 1) {
       event.preventDefault();
       editing.start({ rowId: row.id, columnKey: column.key, initial: event.key });
@@ -203,8 +222,13 @@ export function GridCell({
   }
 
   function onDoubleClick(event: MouseEvent<HTMLDivElement>) {
-    if (!editable || isEditing || isCheckbox(column) || pressOwnedInside(event.target)) return;
-    editing.start({ rowId: row.id, columnKey: column.key, initial: shown });
+    if (isEditing || column.kind === "ai" || isCheckbox(column) || pressOwnedInside(event.target)) return;
+    // A cell no person writes has nothing to edit: it opens to read.
+    if (!editable) {
+      if (actions && hasDetails(column)) actions.openDetails(row.id, column.key);
+      return;
+    }
+    editing.start({ rowId: row.id, columnKey: column.key, initial: value });
   }
 
   return (
@@ -224,8 +248,10 @@ export function GridCell({
           rowId={row.id}
           columnKey={column.key}
           initial={editing.editing!.initial}
-          current={shown}
+          current={value}
           clearable={clearable(column, row)}
+          version={cellVersion(row, column.key)}
+          type={column.type}
         />
       ) : column.kind === "webhook" ? (
         <WebhookCellState entry={row.states?.[column.key]} />

@@ -9,6 +9,7 @@ import type { ApiResult, CellDetail, RenderableSheetRow, SheetColumn } from "@bo
 import { redirectIfUnauthenticated } from "@/lib/ensure-ok";
 
 import { cellCheckbox } from "../../../../_components/cell-checkbox";
+import { asTyped, takesLines } from "../../../../_components/cell-lines";
 import { cellHref, cellLinkIsExternal } from "../../../../_components/cell-link";
 import { cellMoment } from "../../../../_components/cell-moment";
 import { cellNumber } from "../../../../_components/cell-number";
@@ -18,13 +19,14 @@ import { ConfidenceMark } from "./confidence-mark";
 import {
   DETAIL_FAILED,
   EDIT_ANSWER,
+  EDIT_VALUE,
   EMPTY_CELL,
   NOT_ON_SHEET,
   UNCONFIRMED_LABEL,
   USE_ANSWER,
   YOU_SET_THIS,
 } from "./lib/confidence";
-import { cellVersion, detailsView, isFixing, type AnswerFix } from "./lib/details-view";
+import { cellVersion, detailsView, isDraftLive, type CellDraft } from "./lib/details-view";
 
 export type DetailsTarget = { row: RenderableSheetRow; column: SheetColumn };
 
@@ -40,10 +42,12 @@ const DETAIL_SETTLE_MS = 150;
  * long value, or why an agent answered what it did, is read here. Any
  * plain or AI cell: the whole value (wrapped, selectable, copyable);
  * for an agent's cell, how sure its run was and its full reasoning in
- * the open (the body scrolls), read when the cell is opened; for an
- * unconfirmed answer, Use answer or a fix of it first (the pencil),
- * the person's own write. Below sm it
- * covers the sheet, which has no room for both. */
+ * the open (the body scrolls), read when the cell is opened. The pencil
+ * edits what the cell shows on any column a person writes, an empty cell
+ * included (an AI cell's only typed way in: the grid opens no editor on
+ * one); an unconfirmed answer is used as it reads (Use answer) or edited
+ * first, the person's own write either way. Below sm it covers the
+ * sheet, which has no room for both. */
 export function CellDetailsPanel({
   target,
   columns,
@@ -51,8 +55,10 @@ export function CellDetailsPanel({
   onClose,
   detail,
   write,
-  fix,
-  onFix,
+  draft,
+  onDraft,
+  takeFocus,
+  onFocusTaken,
 }: {
   target: DetailsTarget;
   columns: SheetColumn[];
@@ -60,47 +66,70 @@ export function CellDetailsPanel({
   onClose: () => void;
   detail: (rowId: string, columnKey: string) => Promise<ApiResult<CellDetail>>;
   write: (rowId: string, columnKey: string, value: string) => Promise<RowOutcome>;
-  /** This cell's unsaved fix, held by the sheet so it outlives the panel. */
-  fix: AnswerFix | undefined;
-  onFix: (fix: AnswerFix | null) => void;
+  /** This cell's unsaved draft, held by the sheet so it outlives the panel. */
+  draft: CellDraft | undefined;
+  onDraft: (draft: CellDraft | null) => void;
+  /** Move the keyboard into the panel once it renders (a cell's Enter). */
+  takeFocus: boolean;
+  onFocusTaken: () => void;
 }) {
   const view = detailsView(columns, target.column, target.row);
   const unconfirmed = view.unconfirmed;
+  const shown = view.value || unconfirmed;
   const [using, setUsing] = useState(false);
   // Read synchronously: two presses inside one render both see `using`
   // as it was, so the guard cannot be the state.
   const busyRef = useRef(false);
-  // Leaving the fix unmounts what held focus, so focus is handed on:
-  // to the pencil after a cancel, to the panel after a save (the pencil
-  // goes with the answer), back to the box after a refusal. Without it
-  // focus falls to the page and Escape no longer closes the panel.
+  // Leaving the draft unmounts what held focus, so focus is handed on:
+  // to the pencil after a cancel or a save from the box, to the panel
+  // after Use answer (its footer goes), back to the box after a refusal.
+  // Without it focus falls to the page and Escape no longer closes the
+  // panel.
   const asideRef = useRef<HTMLElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const [backToPencil, setBackToPencil] = useState(false);
   const boxId = useId();
-  const fixing = isFixing(fix, unconfirmed) ? fix : null;
-  const setDraft = (text: string | null) => onFix(text === null ? null : { from: unconfirmed, text });
-  function cancelFix() {
+  const version = cellVersion(target.row, target.column.key);
+  const drafting = isDraftLive(draft, version) ? draft : null;
+  const setDraftText = (text: string | null) => onDraft(text === null ? null : { from: version, text });
+  useEffect(() => {
+    if (!takeFocus) return;
+    asideRef.current?.focus();
+    onFocusTaken();
+  }, [takeFocus, onFocusTaken]);
+  function cancelEdit() {
     setBackToPencil(true);
-    setDraft(null);
+    setDraftText(null);
   }
 
-  async function use(value: string) {
-    // One write at a time: a held Cmd+Enter would send the fix twice.
+  async function save(value: string) {
+    // One write at a time: a held Cmd+Enter would send the draft twice.
     if (busyRef.current) return;
+    // A set value saved unchanged is no write (as in the grid's editor);
+    // an unconfirmed answer saved as it is IS its use.
+    if (view.value && value.trim() === view.value.trim()) {
+      cancelEdit();
+      return;
+    }
     busyRef.current = true;
     setUsing(true);
     const outcome = await write(target.row.id, target.column.key, value);
     // On success the row swaps in with the value and the footer goes;
     // on a refusal the sheet's toast says why and the answer (or the
-    // fix) stays.
+    // draft) stays.
     busyRef.current = false;
     setUsing(false);
     if (!outcome.ok) {
       boxRef.current?.focus();
       return;
     }
-    onFix(null);
+    // From the box, the pencil it swaps back to; from Use answer, whose
+    // footer goes, the panel.
+    if (drafting) {
+      setBackToPencil(true);
+      onDraft(null);
+      return;
+    }
     asideRef.current?.focus();
   }
 
@@ -132,19 +161,20 @@ export function CellDetailsPanel({
       </div>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 text-sm">
         {view.rowLabel && <p className="-mt-1 text-faint">{view.rowLabel}</p>}
-        {!fixing ? (
+        {!drafting ? (
           <CellValue
             column={target.column}
             value={view.value}
             unconfirmed={unconfirmed}
-            onEdit={view.fixable && !using ? () => setDraft(unconfirmed) : null}
+            onEdit={view.editable && !using ? () => setDraftText(shown) : null}
+            editLabel={view.agent ? EDIT_ANSWER : EDIT_VALUE}
             focusEdit={backToPencil}
           />
         ) : (
           <div>
-            {/* The reading view's caption, kept: it names what is being fixed. */}
-            <label htmlFor={boxId} className="mb-1 block text-xs text-faint">
-              {UNCONFIRMED_LABEL}
+            {/* The reading view's caption, kept: it names what is being edited. */}
+            <label htmlFor={boxId} className={unconfirmed ? "mb-1 block text-xs text-faint" : "sr-only"}>
+              {unconfirmed ? UNCONFIRMED_LABEL : view.agent ? EDIT_ANSWER : EDIT_VALUE}
             </label>
             <Textarea
               id={boxId}
@@ -153,7 +183,7 @@ export function CellDetailsPanel({
               // Grows to show the whole answer, up to half the screen;
               // resized only in height, so it never outgrows the panel.
               className="max-h-[50vh] min-h-24 resize-y [field-sizing:content]"
-              value={fixing.text}
+              value={drafting.text}
               // Typing during the save would be wiped when it lands.
               readOnly={using}
               // The caret at the end, as the grid's editor opens.
@@ -161,10 +191,10 @@ export function CellDetailsPanel({
                 const end = event.currentTarget.value.length;
                 event.currentTarget.setSelectionRange(end, end);
               }}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => setDraftText(asTyped(target.column.type, event.target.value))}
               onKeyDown={(event) => {
                 // Escape drops an IME candidate and Enter picks one: neither
-                // is the fix's, nor the panel's, while a composition is open.
+                // is the draft's, nor the panel's, while a composition is open.
                 if (event.nativeEvent.isComposing || event.keyCode === 229) {
                   event.stopPropagation();
                   return;
@@ -172,12 +202,12 @@ export function CellDetailsPanel({
                 if (event.key === "Escape") {
                   // Escape leaves the edit, not the panel.
                   event.stopPropagation();
-                  cancelFix();
-                } else if (event.key === "Enter" && !event.shiftKey) {
+                  cancelEdit();
+                } else if (event.key === "Enter" && (!event.shiftKey || !takesLines(target.column.type))) {
                   // Enter saves, as the grid's editor does; Shift+Enter is a
                   // new line.
                   event.preventDefault();
-                  if (fixing.text.trim()) void use(fixing.text);
+                  if (drafting.text.trim()) void save(drafting.text);
                 }
               }}
             />
@@ -187,30 +217,30 @@ export function CellDetailsPanel({
           <AgentAccount
             rowId={target.row.id}
             columnKey={target.column.key}
-            version={cellVersion(target.row, target.column.key)}
+            version={version}
             cause={target.row.states?.[target.column.key] ? cellCauseSentence(target.row.states[target.column.key]!, searchProvider) : null}
             filled={Boolean(view.value)}
             detail={detail}
           />
         )}
       </div>
-      {unconfirmed && !fixing && (
+      {unconfirmed && !drafting && (
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-hairline px-4 py-3">
           <p className="text-sm text-faint">{NOT_ON_SHEET}</p>
-          <Button variant="secondary" size="sm" loading={using} onClick={() => void use(unconfirmed)}>
+          <Button variant="secondary" size="sm" loading={using} onClick={() => void save(unconfirmed)}>
             {USE_ANSWER}
           </Button>
         </div>
       )}
-      {fixing && (
+      {drafting && (
         // The reading footer's shape, so the swap moves only its buttons.
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-hairline px-4 py-3">
-          <p className="text-sm text-faint">{NOT_ON_SHEET}</p>
+          <p className="text-sm text-faint">{unconfirmed ? NOT_ON_SHEET : ""}</p>
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" disabled={using} onClick={cancelFix}>
+            <Button variant="secondary" size="sm" disabled={using} onClick={cancelEdit}>
               Cancel
             </Button>
-            <Button size="sm" loading={using} disabled={!fixing.text.trim()} onClick={() => void use(fixing.text)}>
+            <Button size="sm" loading={using} disabled={!drafting.text.trim()} onClick={() => void save(drafting.text)}>
               Save
             </Button>
           </div>
@@ -229,18 +259,28 @@ function CellValue({
   value,
   unconfirmed,
   onEdit,
+  editLabel,
   focusEdit,
 }: {
   column: SheetColumn;
   value: string;
   unconfirmed: string;
-  /** null where the answer has nothing to fix (a checkbox, a set value). */
+  /** null where nothing is edited here (a checkbox, a value that arrives with the row). */
   onEdit: (() => void) | null;
-  /** Mount the pencil focused: a fix was just left. */
+  editLabel: string;
+  /** Mount the pencil focused: a draft was just left. */
   focusEdit: boolean;
 }) {
   const shown = value || unconfirmed;
-  if (!shown) return <p className="text-faint">{EMPTY_CELL}</p>;
+  const edit = onEdit && <IconButton label={editLabel} icon={Pencil} autoFocus={focusEdit} onClick={onEdit} />;
+  if (!shown) {
+    return (
+      <div className="flex items-start gap-3">
+        <p className="min-w-0 flex-1 text-faint">{EMPTY_CELL}</p>
+        {edit}
+      </div>
+    );
+  }
   const href = cellHref(column.type, shown);
   const moment = cellMoment(column.type, shown);
   const number = cellNumber(column.type, shown);
@@ -275,7 +315,7 @@ function CellValue({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {onEdit && <IconButton label={EDIT_ANSWER} icon={Pencil} autoFocus={focusEdit} onClick={onEdit} />}
+        {edit}
         <CopyButton value={shown} label="Copy value" iconOnly />
       </div>
     </div>

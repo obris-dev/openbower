@@ -756,8 +756,10 @@ export function Sheet({
           onClose={closeDetails}
           detail={fetchDetail}
           write={(rowId, columnKey, value) => writeCells(rowId, { [columnKey]: value }, "typed")}
-          fix={details.fixes[cellKey(details.open!)]}
-          onFix={(fix) => details.setFix(details.open!, fix)}
+          draft={details.drafts[cellKey(details.open!)]}
+          onDraft={(draft) => details.setDraft(details.open!, draft)}
+          takeFocus={details.focusRequest === cellKey(details.open!)}
+          onFocusTaken={details.focusTaken}
         />
       )}
       </div>

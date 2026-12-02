@@ -4,6 +4,7 @@ import { cn } from "@bower/ui";
 import type { RenderableSheetRow } from "@bower/api";
 
 import type { SearchProviderChoice } from "../fill";
+import { useCellEditing } from "./cell-editing";
 import { GridCell } from "./grid-cell";
 import { GutterCell, RowGutterCell } from "./gutter-cell";
 import { LoggedCell } from "./logged-cell";
@@ -47,10 +48,15 @@ export function GridRow({
   /** A log's row: its Logged time leads the columns. */
   logged?: boolean;
 }) {
+  // A row's transform makes it its own layer: the row holding an open
+  // editor is raised so the editor floats over the rows below it.
+  const editing = useCellEditing();
+  const raised = editing?.editing?.rowId === row.id;
   return (
     <div
       className={cn(
         "group absolute left-0 top-0 flex w-max min-w-full",
+        raised && "z-10",
         // A picked row wears a faint wash in the selection's colour, so
         // the boxes, the rows and the bar read as one thing.
         selection?.isSelected(row.id) && "bg-signal/5",
