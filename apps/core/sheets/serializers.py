@@ -32,6 +32,7 @@ from .constants import (
     MAX_INGEST_PROBLEMS,
     MAX_ROW_IDS_PER_DELETE,
     MAX_ROWS_PER_ADD,
+    MAX_ROWS_PER_CELLS_WRITE,
     MAX_SHEET_COLUMNS,
     MAX_SHEET_ROWS,
     ColumnType,
@@ -124,6 +125,26 @@ class RowCellsPatchRequest(serializers.Serializer):
     data = serializers.DictField(
         child=serializers.CharField(allow_blank=True, trim_whitespace=False), allow_empty=False
     )
+
+
+class RowCellsItem(RowCellsPatchRequest):
+    """One row of a many-row cells write: its id and its cells."""
+
+    row_id = serializers.CharField(max_length=26)
+
+
+class RowsCellsPatchRequest(serializers.Serializer):
+    """A person setting cells on many rows at once (a pasted block, a
+    cleared range), each row once. Bounded: one transaction holds every
+    named row's lock."""
+
+    rows = RowCellsItem(many=True, allow_empty=False, max_length=MAX_ROWS_PER_CELLS_WRITE)
+
+    def validate_rows(self, rows: list[dict]) -> list[dict]:
+        ids = [row["row_id"] for row in rows]
+        if len(set(ids)) != len(ids):
+            raise serializers.ValidationError("Name each row once.")
+        return rows
 
 
 class IngestRequest(serializers.Serializer):

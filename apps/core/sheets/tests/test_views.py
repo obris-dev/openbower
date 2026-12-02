@@ -13,7 +13,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from common.testing import TEST_IDENTITY, login_session
-from sheets.constants import SheetOrigin
+from sheets.constants import MAX_ROWS_PER_CELLS_WRITE, SheetOrigin
 from sheets.models import Sheet
 from sheets.services.sheets import SheetService
 
@@ -254,6 +254,76 @@ class RowViewTests(TestCase):
         self.assertEqual(self.patch(self.first_id, {}).status_code, 400)
         page = self.client.get(reverse("sheets_rows", kwargs={"id": self.sheet_id})).json()
         self.assertEqual(page["items"][0]["data"], {"company": "acme.com", "employees": "10"})
+
+    def patch_rows(self, rows: list[dict]):
+        url = reverse("sheets_rows", kwargs={"id": self.sheet_id})
+        return self.client.patch(url, {"rows": rows}, content_type="application/json")
+
+    def test_patch_rows_writes_every_row_in_one_go(self):
+        resp = self.patch_rows(
+            [
+                {"row_id": self.second_id, "data": {"company": "Example Inc", "employees": "7"}},
+                {"row_id": self.first_id, "data": {"employees": ""}},
+            ]
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        body = resp.json()
+        # The rows as they now read, in the order asked.
+        self.assertEqual([row["id"] for row in body["rows"]], [self.second_id, self.first_id])
+        self.assertEqual(body["rows"][0]["data"], {"company": "Example Inc", "employees": "7"})
+        self.assertEqual(body["rows"][1]["data"], {"company": "acme.com"})
+        self.assertEqual((body["skipped"], body["missing"]), ([], []))
+
+    def test_patch_rows_skips_a_value_outside_its_type_and_lands_the_rest(self):
+        resp = self.patch_rows(
+            [
+                {"row_id": self.first_id, "data": {"company": "Acme Holdings", "employees": "lots"}},
+                {"row_id": self.second_id, "data": {"employees": "3"}},
+            ]
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        body = resp.json()
+        # FAILS if one misfit sinks its row's other cells or the other rows.
+        by_id = {row["id"]: row["data"] for row in body["rows"]}
+        self.assertEqual(by_id[self.first_id], {"company": "Acme Holdings", "employees": "10"})
+        self.assertEqual(by_id[self.second_id], {"company": "example.io", "employees": "3"})
+        self.assertEqual(len(body["skipped"]), 1)
+        skip = body["skipped"][0]
+        self.assertEqual((skip["row_id"], skip["column_key"]), (self.first_id, "employees"))
+        self.assertIn("Employees", skip["detail"])
+
+    def test_patch_rows_reports_a_gone_row_and_lands_the_rest(self):
+        gone = "01" + "Z" * 24
+        resp = self.patch_rows(
+            [{"row_id": gone, "data": {"company": "Nowhere"}}, {"row_id": self.first_id, "data": {"company": "A"}}]
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        body = resp.json()
+        self.assertEqual(body["missing"], [gone])
+        self.assertEqual([row["id"] for row in body["rows"]], [self.first_id])
+
+    def test_patch_rows_refuses_whole_for_a_column_no_one_sets(self):
+        resp = self.patch_rows(
+            [
+                {"row_id": self.first_id, "data": {"company": "Acme Holdings"}},
+                {"row_id": self.second_id, "data": {"revenue": "1"}},
+            ]
+        )
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertIn("error", resp.json())
+        page = self.client.get(reverse("sheets_rows", kwargs={"id": self.sheet_id})).json()
+        # FAILS if the rows before the refused one were written anyway.
+        self.assertEqual(page["items"][0]["data"]["company"], "acme.com")
+
+    def test_patch_rows_names_each_row_once_and_is_bounded(self):
+        twice = [
+            {"row_id": self.first_id, "data": {"company": "A"}},
+            {"row_id": self.first_id, "data": {"company": "B"}},
+        ]
+        self.assertEqual(self.patch_rows(twice).status_code, 400)
+        over = [{"row_id": f"{n:026d}", "data": {"company": "x"}} for n in range(MAX_ROWS_PER_CELLS_WRITE + 1)]
+        self.assertEqual(self.patch_rows(over).status_code, 400)
+        self.assertEqual(self.patch_rows([]).status_code, 400)
 
     def test_delete_rows_takes_the_named_rows_or_all_but_the_kept(self):
         third = self.client.post(

@@ -4,7 +4,8 @@ In production only the SheetService calls this module: its landing,
 inside the same transaction as the value write, and its clear, inside
 the same transaction as the value's removal, so a sheet row and its
 truth can never be written apart. The purges are the owners' (a
-sheet's, a column's, a row's, and a person's clear of a row's cells).
+sheet's, a column's, a row's, and a person's clear of cells on one row
+or many).
 
 A record exists for every cell a landing has RESOLVED (a run's, or a
 person's own write on a workflow column), filled ones
@@ -29,8 +30,12 @@ in depth, not the guard.
 
 from __future__ import annotations
 
+import operator
 from collections.abc import Mapping, Sequence
+from functools import reduce
 from typing import NamedTuple
+
+from django.db.models import Q
 
 from openbower_kernel.batches import iter_id_pages
 
@@ -185,11 +190,22 @@ def purge_rows(sheet_id: str, row_ids: Sequence[str]) -> None:
     SheetCellState.objects.filter(sheet_id=sheet_id, row_id__in=list(row_ids)).delete()
 
 
-def purge_cells(sheet_id: str, row_id: str, column_keys: Sequence[str]) -> None:
-    """Cleared cells lose their records: a cell with no record was never
-    attempted, so a fill reaches it again. One row's few cells, so one
-    statement."""
-    SheetCellState.objects.filter(sheet_id=sheet_id, row_id=row_id, column_key__in=list(column_keys)).delete()
+def purge_cells(sheet_id: str, keys_by_row: Mapping[str, Sequence[str]]) -> None:
+    """Cleared cells on many rows lose their records, in ONE delete. Rows
+    clearing the same columns share one clause, so the statement grows
+    with the distinct sets of cleared columns (a cleared range is usually
+    one), never with the rows. Only the named cells: a cell a range left
+    alone (one being filled) keeps its record."""
+    rows_by_keys: dict[tuple[str, ...], list[str]] = {}
+    for row_id, keys in keys_by_row.items():
+        if keys:
+            rows_by_keys.setdefault(tuple(sorted(keys)), []).append(row_id)
+    if not rows_by_keys:
+        return
+    # (these rows AND these columns) OR (those rows AND those columns) ...
+    clauses = [Q(row_id__in=row_ids, column_key__in=list(keys)) for keys, row_ids in rows_by_keys.items()]
+    any_clause = reduce(operator.or_, clauses)
+    SheetCellState.objects.filter(any_clause, sheet_id=sheet_id).delete()
 
 
 def purge_sheet(sheet_id: str) -> None:

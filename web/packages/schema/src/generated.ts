@@ -120,6 +120,9 @@ export type SignalWebhook = z.infer<typeof SignalWebhookSchema>;
 export const SignalsCatalogSchema = z.object({ "limits": z.lazy(() => SignalLimitsSchema), "types": z.array(z.lazy(() => SignalKindSchema)) }).describe("The app's `GET /v1/signal-types` (the service's `GET /v1/signals`):\nevery signal type, and the limits a setup is held to.");
 export type SignalsCatalog = z.infer<typeof SignalsCatalogSchema>;
 
+export const SkippedCellWireSchema = z.object({ "column_key": z.string(), "detail": z.string(), "row_id": z.string() }).describe("A cell a many-row write skipped: its value is outside the\ncolumn's type; `detail` is the server's sentence for it.");
+export type SkippedCellWire = z.infer<typeof SkippedCellWireSchema>;
+
 export const SyncKeyReconnectedSchema = z.object({ "left_live_key_id": z.string().describe("The replaced key while it is still live (another member minted it, or its revoke failed)."), "left_live_user_id": z.string().describe("Who minted the key left live; empty when none was.") }).describe("`POST /v1/signals/reconnect`: the account's logs fill again from where\nthey stopped. The replaced key is revoked when the person reconnecting\nminted it and the revoke succeeds; otherwise it stays live in its\nminter's API keys list until they revoke it. A key still working is\nleft as it is, and both fields are empty.");
 export type SyncKeyReconnected = z.infer<typeof SyncKeyReconnectedSchema>;
 
@@ -191,6 +194,9 @@ export type NodeRunWire = z.infer<typeof NodeRunWireSchema>;
 
 export const RowsAddedSchema = z.object({ "added": z.number().int(), "row_count": z.number().int(), "rows": z.array(z.lazy(() => SheetRowWireSchema)) }).describe("The manual-append receipt: the rows made, in sheet order with\ntheir states (an AI cell reads pending once the arrival opened its\nrun), so a sheet that added them shows them without a re-read.");
 export type RowsAdded = z.infer<typeof RowsAddedSchema>;
+
+export const RowsCellsSetSchema = z.object({ "missing": z.array(z.string()), "rows": z.array(z.lazy(() => SheetRowWireSchema)), "skipped": z.array(z.lazy(() => SkippedCellWireSchema)) }).describe("The many-row cells write receipt: the rows written, as they now\nread with their states and in the order asked, so the sheet swaps\nthem in without a re-read; the cells skipped for their type; and the rows that were\ngone by the time the write landed.");
+export type RowsCellsSet = z.infer<typeof RowsCellsSetSchema>;
 
 export const SheetColumnSchema = z.discriminatedUnion("kind", [PlainColumnSchema, AiColumnSchema, WebhookColumnSchema]).describe("One column, exactly one kind: plain (hand-filled), ai (an agent's node fills it), or webhook (a Send webhook column). Narrow on `kind`.");
 export type SheetColumn = z.infer<typeof SheetColumnSchema>;
@@ -363,6 +369,7 @@ export const WIRE_CONSTANTS = {
   "DEFAULT_WEBHOOK_CADENCE_SECONDS": 900,
   "FREE_SEARCH_FILL_BUDGET": 768,
   "MAX_API_KEYS": 50,
+  "MAX_ROWS_PER_CELLS_WRITE": 1024,
   "MAX_SHEET_COLUMNS": 70,
   "MAX_TOOL_CALLS": 6,
   "MAX_WEBHOOK_DESTINATIONS": 32,

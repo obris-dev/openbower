@@ -25,6 +25,7 @@ from openbower_schema.sheets import (
 from openbower_schema.sheets import (
     COLUMN_LABEL_MAX_LENGTH as COLUMN_LABEL_MAX_LENGTH,
 )
+from openbower_schema.sheets import MAX_ROWS_PER_CELLS_WRITE as MAX_ROWS_PER_CELLS_WRITE
 from openbower_schema.sheets import MAX_SHEET_COLUMNS as MAX_SHEET_COLUMNS
 from openbower_schema.sheets import RESERVED_COLUMN_KEYS as RESERVED_COLUMN_KEYS
 from openbower_schema.sheets import SHEET_LABEL_MAX_LENGTH

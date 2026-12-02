@@ -49,6 +49,7 @@ from .sheets import (
     IngestSchema,
     PlainColumn,
     RowsAdded,
+    RowsCellsSet,
     RowsDeleted,
     SheetColumn,
     SheetDetail,
@@ -56,6 +57,7 @@ from .sheets import (
     SheetRowWire,
     SheetsPage,
     SheetSummary,
+    SkippedCellWire,
     WebhookColumn,
 )
 from .signals import (
@@ -146,6 +148,7 @@ __all__ = [
     "PreviewRunWire",
     "PreviewRunningWire",
     "RowsAdded",
+    "RowsCellsSet",
     "RowsDeleted",
     "SheetColumn",
     "SheetDetail",
@@ -161,6 +164,7 @@ __all__ = [
     "SignalWebhook",
     "SignalsCatalog",
     "SignalsPage",
+    "SkippedCellWire",
     "SourceSummary",
     "SyncKeyReconnected",
     "WebhookAttemptWire",

@@ -1,10 +1,10 @@
 "use client";
 
 import type { SheetColumn, RenderableSheetRow } from "@bower/api";
-import { LocalTime, TIME_FORMAT } from "@bower/ui";
+import { cn, LocalTime, TIME_FORMAT } from "@bower/ui";
 import { Mail, SquareArrowOutUpRight } from "lucide-react";
 
-import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
+import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
 import { cellHref, cellLinkIsExternal } from "../../../../_components/cell-link";
 import { cellMoment } from "../../../../_components/cell-moment";
@@ -15,6 +15,7 @@ import { WebhookCellState } from "../send-webhook";
 import { useCellActions } from "./cell-actions";
 import { useCellEditing } from "./cell-editing";
 import { CellEditor } from "./cell-editor";
+import { useCellRange } from "./cell-range";
 import { CheckboxValue, useCheckboxToggle } from "./checkbox-cell";
 import { isCheckbox, showsBox } from "./lib/cell-checkbox";
 import { clearable } from "./lib/cell-clear";
@@ -86,7 +87,9 @@ function Value({ column, value }: { column: SheetColumn; value: string }) {
  * opens its details to read on Enter or a double-click. Delete or
  * Backspace clears it when it is `clearable`, the arrows move between
  * cells and Tab between editable ones. A checkbox cell opens no
- * editor: its box or Enter toggles it. */
+ * editor: its box or Enter toggles it. Shift+click and Shift+arrows
+ * stretch a range from the focused cell; inside one, Cmd+C, Cmd+V,
+ * Delete and Backspace act on the range and Escape drops it. */
 export function GridCell({
   column,
   row,
@@ -100,6 +103,10 @@ export function GridCell({
 }) {
   const actions = useCellActions();
   const editing = useCellEditing();
+  const range = useCellRange();
+  // Whether this cell's last press stretched a range, for its click.
+  const stretchedRef = useRef(false);
+  const inRange = range?.has(row.id, column.key) ?? false;
   const value = row.data[column.key] ?? "";
   const entry = column.kind === "ai" ? row.states?.[column.key] : undefined;
   const state = !value ? entry : undefined;
@@ -119,8 +126,16 @@ export function GridCell({
       // The plain chord only: Shift or Alt makes another shortcut (or
       // the browser's), and the letter is read case-blind so Caps
       // Lock does not defeat it.
-      if (event.shiftKey || event.altKey || !acceptsPaste(column)) return;
+      if (event.shiftKey || event.altKey) return;
       const key = event.key.toLowerCase();
+      // A range copies as one, whatever the focused cell holds.
+      if (key === "c" && range?.active && inRange) {
+        event.preventDefault();
+        range.copy();
+        return;
+      }
+      // A range takes a paste at its corner, whatever the focused cell is.
+      if (!acceptsPaste(column) && !(key === "v" && range?.active && inRange)) return;
       if (key === "c") {
         event.preventDefault();
         actions.copy(row.id, column.key);
@@ -133,10 +148,29 @@ export function GridCell({
     const direction = ARROWS[event.key];
     if (direction) {
       // Every column, a webhook's cell included; at an edge the browser
-      // keeps the key (the scroll region moves). Alt and Shift chords
-      // are the browser's (back, forward, a text selection).
-      if (event.altKey || event.shiftKey) return;
+      // keeps the key (the scroll region moves). Alt chords are the
+      // browser's (back, forward); Shift stretches a cell range.
+      if (event.altKey) return;
+      if (event.shiftKey) {
+        // Stretches the range a step; focus stays on its anchor.
+        if (!range) return;
+        event.preventDefault();
+        range.extendBy({ rowId: row.id, columnKey: column.key }, direction);
+        return;
+      }
+      range?.collapse();
       if (actions.focusNeighbour(row.id, column.key, direction)) event.preventDefault();
+      return;
+    }
+    if (range?.active && event.key === "Escape") {
+      event.preventDefault();
+      range.collapse();
+      return;
+    }
+    if (range?.active && inRange && (event.key === "Delete" || event.key === "Backspace")) {
+      // Every cell in it a single clear would, whatever the focused one is.
+      event.preventDefault();
+      if (!event.repeat) range.clear();
       return;
     }
     if (event.key === "Tab" && editable) {
@@ -210,7 +244,27 @@ export function GridCell({
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.button === 2 && !pressOwnedInside(event.target)) event.currentTarget.focus({ preventScroll: true });
+    // Inside a range, focus stays on its anchor: the menu acts on the range.
+    if (event.button === 2 && !inRange && !pressOwnedInside(event.target)) event.currentTarget.focus({ preventScroll: true });
+  }
+
+  // Shift+press stretches a range from the focused cell to this one.
+  // Taken on mousedown: preventing it keeps focus on the anchor and
+  // stops the browser selecting the text in between.
+  function onMouseDown(event: MouseEvent<HTMLDivElement>) {
+    // A menu press inside a range (a right press, or Ctrl+press, a Mac's
+    // right click) leaves focus on its anchor: focus landing here would
+    // drop the range before its menu opens.
+    const menuPress = event.button === 2 || (event.button === 0 && event.ctrlKey);
+    if (menuPress && inRange) {
+      event.preventDefault();
+      return;
+    }
+    stretchedRef.current = false;
+    if (event.button !== 0 || !event.shiftKey || !range || isEditing || pressOwnedInside(event.target)) return;
+    if (!range.extendTo({ rowId: row.id, columnKey: column.key })) return;
+    stretchedRef.current = true;
+    event.preventDefault();
   }
 
   function onClick(event: MouseEvent<HTMLDivElement>) {
@@ -218,6 +272,13 @@ export function GridCell({
     // cell, so a press outside the cell's own DOM is not the cell's;
     // nor is one on a link or mark inside it, nor the editor's.
     if (isEditing || !event.currentTarget.contains(event.target as Node) || pressOwnedInside(event.target)) return;
+    // A Ctrl+press inside a range was its menu's (see onMouseDown).
+    if (event.ctrlKey && inRange) return;
+    // A Shift+press that stretched a range is the range's; it neither
+    // selects the cell nor drops the range. One with no cell to stretch
+    // from is a plain press.
+    if (event.shiftKey && stretchedRef.current) return;
+    range?.collapse();
     actions?.select(row.id, column.key, SELECT_HOW.PRESS);
   }
 
@@ -238,9 +299,15 @@ export function GridCell({
       data-column-key={column.key}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
+      onMouseDown={onMouseDown}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
-      className="relative flex h-full min-w-0 flex-none items-center gap-2 border-b border-r border-hairline p-2 text-sm tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-signal"
+      className={cn(
+        "relative flex h-full min-w-0 flex-none items-center gap-2 border-b border-r border-hairline p-2 text-sm tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-signal",
+        // The row selection's wash, a step deeper: a range reads as
+        // picked cells, not picked rows.
+        inRange && "bg-signal/10",
+      )}
       style={{ width }}
     >
       {isEditing ? (

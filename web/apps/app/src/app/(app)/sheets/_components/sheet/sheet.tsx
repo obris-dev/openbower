@@ -33,6 +33,7 @@ import {
   webRoutes,
   type SignalDetail,
   type RenderableSheetRowsPage,
+  type RowSelectionBody,
   type SheetDetail,
   type WebhookColumnBody,
   type WebhookColumnPatchBody,
@@ -51,7 +52,8 @@ import { downloadSheetCsv } from "./export";
 import { FillsGlance, needsSearchProvider, useFill, type SearchProviderChoice } from "./fill";
 import { pendingRefreshDelayMs, pendingSignature, readsAreTroubled } from "./lib/pending-refresh";
 import { useColumns, type ColumnOutcome } from "./use-columns";
-import { useRows } from "./use-rows";
+import { notWrittenSentence } from "./lib/write-summary";
+import { useRows, type RowsCellsOutcome, type RowWrite } from "./use-rows";
 import { sinceFor, type Period } from "./lib/periods";
 import { emptyPeriodNote, SignalBar, useLive, useLiveRefresh } from "./signal-bar";
 import { useRowSelection } from "./use-row-selection";
@@ -62,6 +64,10 @@ import { CellDetailsPanel, cellKey, useCellDetails } from "./cell-details";
 import { AutofillControl } from "./autofill-control";
 
 // The refusal toast's title names the act the person took.
+// What a write did, as its toast says what it did not do.
+const DONE: Record<WriteHow, string> = { paste: "pasted", typed: "saved", toggle: "changed", clear: "cleared" };
+const NOTHING_SENT: RowsCellsOutcome = { ok: true, skipped: [], missing: [] };
+
 const REFUSED_TITLE: Record<WriteHow, string> = {
   paste: "Paste refused",
   typed: "Edit refused",
@@ -117,6 +123,7 @@ export function Sheet({
     loadMore,
     refreshLoaded,
     setCells,
+    setRowsCells,
     removeRow,
     removeRows,
     addRows: appendRows,
@@ -128,6 +135,10 @@ export function Sheet({
   const [log, setLog] = useState(initialLog);
   const [askingReconnect, setAskingReconnect] = useState(false);
   const refreshButtonRef = useRef<HTMLButtonElement | null>(null);
+  // The many-row writes in the order they were asked: each waits for the
+  // one before it to answer, so a second Delete or Cmd+V never writes
+  // over cells the first has not answered for, and none is dropped.
+  const rowsWritesRef = useRef<Promise<unknown>>(Promise.resolve());
   const refreshSignal = useCallback(async (): Promise<boolean> => {
     // The sheet's own detail too: its row count gates the footer, select
     // all and Export CSV, and Live is how a signal's count moves.
@@ -415,6 +426,34 @@ export function Sheet({
     void fill.refresh();
     return outcome;
   }
+  // Many rows in one write (a pasted block, a cleared range): one
+  // request, one toast, one re-read of the tracker. Cells the type
+  // skipped are counted in one sentence, the first one's reason named.
+  function writeRows(writes: RowWrite[], how: WriteHow, placeSkips = 0): Promise<RowsCellsOutcome> {
+    const previous = rowsWritesRef.current;
+    const next = (async () => {
+      // Its outcome was the earlier gesture's to report.
+      await previous.catch(() => undefined);
+      return landRows(writes, how, placeSkips);
+    })();
+    rowsWritesRef.current = next;
+    return next;
+  }
+
+  async function landRows(writes: RowWrite[], how: WriteHow, placeSkips: number): Promise<RowsCellsOutcome> {
+    // Nothing the grid could send: only its skipped cells to say.
+    const outcome: RowsCellsOutcome = writes.length > 0 ? await setRowsCells(writes) : NOTHING_SENT;
+    if (!outcome.ok) {
+      if (outcome.detail) toast.error(outcome.detail, outcome.refused ? REFUSED_TITLE[how] : undefined);
+      return outcome;
+    }
+    // Some of the gesture landed, so the sentence carries no refused title.
+    const typeSkips = { count: outcome.skipped.length, firstReason: outcome.skipped[0]?.detail ?? null };
+    const unsaid = notWrittenSentence(DONE[how], typeSkips, placeSkips);
+    if (unsaid) toast.error(unsaid);
+    if (writes.length > 0) void fill.refresh();
+    return outcome;
+  }
 
   // A row's removal, once the grid's confirm has been answered (there
   // is no undo): the toast is the one word after. The footer's count
@@ -460,13 +499,14 @@ export function Sheet({
     })();
   }
 
-  // A selection's removal, once the bar's confirm has been answered:
-  // the toast counts what went, the footer takes the receipt's count,
-  // the tracker's counts are the fills page's, re-read in place, and
-  // the selection empties. Focus then lands on the header's
-  // select all, the one box that is still there.
-  async function deleteRows() {
-    const outcome = await removeRows(toBody(selection.selection));
+  // Many rows' removal, once a confirm has been answered: the selection
+  // bar's (its picked rows, after which focus lands on the header's
+  // select all, the one box still there) and a cell range's (the rows it
+  // spans; the grid moves focus past them). The toast counts what went,
+  // the footer takes the receipt's count, the tracker's counts are the
+  // fills page's, re-read in place, and the row selection empties.
+  async function deleteRowsBy(body: RowSelectionBody) {
+    const outcome = await removeRows(body);
     if (!outcome.ok) {
       if (outcome.detail) toast.error(outcome.detail, outcome.refused ? "Rows not deleted" : undefined);
       return outcome;
@@ -476,6 +516,10 @@ export function Sheet({
     columns.setRowCount(outcome.rowCount);
     void fill.refresh();
     return outcome;
+  }
+
+  function deleteRows() {
+    return deleteRowsBy(toBody(selection.selection));
   }
 
   function focusSelectAll() {
@@ -712,7 +756,9 @@ export function Sheet({
             pendingColumn={columns.pendingColumn}
             onNamePending={(label) => void columns.namePending(label)}
             onSetCells={writeCells}
+            onSetRows={writeRows}
             onRemoveRow={deleteRow}
+            onRemoveRows={(rowIds) => deleteRowsBy({ row_ids: rowIds })}
 
             selection={{
               isSelected: selection.isSelected,
