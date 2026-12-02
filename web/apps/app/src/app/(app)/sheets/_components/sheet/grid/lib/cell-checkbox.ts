@@ -1,11 +1,9 @@
 import type { SheetColumn } from "@bower/api";
 
-import { CHECKBOX, isChecked } from "../../../../../_components/cell-checkbox.ts";
+import { CHECKBOX, isCheckbox, isChecked } from "../../../../../_components/cell-checkbox.ts";
 import { isEditable } from "./cell-navigation.ts";
 
-export function isCheckbox(column: SheetColumn): boolean {
-  return column.type === "checkbox";
-}
+export { isCheckbox };
 
 /** What a toggle writes: a blank cell reads as unchecked, so its first
  * toggle checks it. */

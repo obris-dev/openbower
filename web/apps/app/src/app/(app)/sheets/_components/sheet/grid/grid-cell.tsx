@@ -9,7 +9,7 @@ import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { cellHref, cellLinkIsExternal } from "../../../../_components/cell-link";
 import { cellMoment } from "../../../../_components/cell-moment";
 import { cellNumber } from "../../../../_components/cell-number";
-import { hasDetails, opensDetails, SELECT_HOW } from "../cell-details";
+import { hasDetails, opensDetails, SELECT_HOW, unconfirmedAnswer } from "../cell-details";
 import { AiCellState, DegradedToolMark, isDegradedFill, type SearchProviderChoice } from "../fill";
 import { WebhookCellState } from "../send-webhook";
 import { useCellActions } from "./cell-actions";
@@ -79,7 +79,8 @@ function Value({ column, value }: { column: SheetColumn; value: string }) {
  * element are how that menu learns which cell was pressed. On a grid
  * that can write, a cell is also where typing lands: a printable key
  * opens the cell's editor with that character (typing replaces),
- * Enter, F2 or a double-click opens it on the value, Delete or
+ * Enter, F2 or a double-click opens it on what the cell shows (its
+ * value, or its unconfirmed answer), Delete or
  * Backspace clears it when it is `clearable`, the arrows move between
  * cells and Tab between editable ones. A checkbox cell opens no
  * editor: its box or Enter toggles it. */
@@ -99,6 +100,10 @@ export function GridCell({
   const value = row.data[column.key] ?? "";
   const entry = column.kind === "ai" ? row.states?.[column.key] : undefined;
   const state = !value ? entry : undefined;
+  // What an edit opens on: what the cell shows, an unconfirmed answer
+  // included. Committed unchanged it writes nothing, so using an answer
+  // stays its own act.
+  const shown = value || unconfirmedAnswer(column, row);
   const isEditing = editing?.editing?.rowId === row.id && editing.editing.columnKey === column.key;
   const editable = editing !== null && isEditable(column);
   const box = useCheckboxToggle(row.id, column, value);
@@ -170,7 +175,7 @@ export function GridCell({
     }
     if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
-      editing.start({ rowId: row.id, columnKey: column.key, initial: value });
+      editing.start({ rowId: row.id, columnKey: column.key, initial: shown });
     } else if (event.key.length === 1) {
       event.preventDefault();
       editing.start({ rowId: row.id, columnKey: column.key, initial: event.key });
@@ -199,7 +204,7 @@ export function GridCell({
 
   function onDoubleClick(event: MouseEvent<HTMLDivElement>) {
     if (!editable || isEditing || isCheckbox(column) || pressOwnedInside(event.target)) return;
-    editing.start({ rowId: row.id, columnKey: column.key, initial: value });
+    editing.start({ rowId: row.id, columnKey: column.key, initial: shown });
   }
 
   return (
@@ -219,7 +224,7 @@ export function GridCell({
           rowId={row.id}
           columnKey={column.key}
           initial={editing.editing!.initial}
-          current={value}
+          current={shown}
           clearable={clearable(column, row)}
         />
       ) : column.kind === "webhook" ? (

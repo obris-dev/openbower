@@ -2,6 +2,7 @@
 
 import { Copy } from "lucide-react";
 import { Button } from "./button";
+import { IconButton } from "./icon-button";
 import { useToast } from "./toast";
 
 /** Copies a value to the clipboard on click (a keyboard path too, it is
@@ -23,17 +24,7 @@ export function CopyButton({ value, label = "Copy", iconOnly = false }: { value:
   }
 
   if (iconOnly) {
-    return (
-      <button
-        type="button"
-        aria-label={label}
-        title={label}
-        onClick={() => void copy()}
-        className="shrink-0 rounded p-1 text-faint hover:bg-wash hover:text-foreground"
-      >
-        <Copy aria-hidden className="h-4 w-4" />
-      </button>
-    );
+    return <IconButton label={label} icon={Copy} onClick={() => void copy()} />;
   }
 
   return (

@@ -58,7 +58,7 @@ import { useRowSelection } from "./use-row-selection";
 import { SelectionBar } from "./selection-bar";
 import { toBody } from "./lib/row-selection";
 import { AddRowsBar } from "./add-rows-bar";
-import { CellDetailsPanel, useCellDetails } from "./cell-details";
+import { CellDetailsPanel, cellKey, useCellDetails } from "./cell-details";
 import { AutofillControl } from "./autofill-control";
 
 // The refusal toast's title names the act the person took.
@@ -756,6 +756,8 @@ export function Sheet({
           onClose={closeDetails}
           detail={fetchDetail}
           write={(rowId, columnKey, value) => writeCells(rowId, { [columnKey]: value }, "typed")}
+          fix={details.fixes[cellKey(details.open!)]}
+          onFix={(fix) => details.setFix(details.open!, fix)}
         />
       )}
       </div>
