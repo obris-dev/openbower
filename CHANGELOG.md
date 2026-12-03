@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.17](https://github.com/obris-dev/openbower/compare/v0.0.16...v0.0.17) (2026-12-03)
+
+
+### Features
+
+* **telemetry:** server-side usage telemetry for self-hosted installs and the hosted app ([#188](https://github.com/obris-dev/openbower/issues/188)) ([e3e52bd](https://github.com/obris-dev/openbower/commit/e3e52bdcbc3ae7d6dc8822d233c74e591d340070))
+* **web:** browser usage analytics where the build carries a key ([#189](https://github.com/obris-dev/openbower/issues/189)) ([21456d4](https://github.com/obris-dev/openbower/commit/21456d429e6eac601c34d08a387798ba0a763e98))
+
 ## [0.0.16](https://github.com/obris-dev/openbower/compare/v0.0.15...v0.0.16) (2026-12-02)
 
 
