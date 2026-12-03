@@ -224,6 +224,15 @@ violation shipped once and got caught).
   the write commits), never with `track` from the app. `track` is for
   what has no server of ours (`waitlist_signup` on the marketing site),
   named in `ANALYTICS_EVENT`, with kinds and flags only.
+- The marketing site asks for consent; the app does not (its signed-in
+  use is under its terms). `askConsent` follows the surface, like
+  `maskText`, and `posthogOptions` turns it into PostHog's cookieless
+  mode: a visit is counted without a cookie until Accept all, and after
+  Essential only. The package's consent module is the one place an answer
+  is read or written; a write goes through the client's `answerConsent`,
+  which registers the surface again, since a change of answer resets the
+  library. The banner and the footer's Cookie settings are its only
+  callers, and both show only where the build asks.
 - The app identifies a person by id, with their email on the person
   (the id the server's events use), and resets on sign-out. It masks
   text and attributes in everything PostHog captures (autocapture,

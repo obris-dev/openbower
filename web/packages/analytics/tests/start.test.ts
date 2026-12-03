@@ -3,7 +3,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { ANALYTICS_SURFACE, analyticsStart } from "../src/start.ts";
+import { ANALYTICS_SURFACE, analyticsStart, posthogOptions } from "../src/start.ts";
 
 test("without a key in the build, a page sends nothing", () => {
   // FAILS if a self-hosted or source build starts analytics on its own.
@@ -29,5 +29,23 @@ test("the UI host follows the host: PostHog's cloud by region, a self-hosted Pos
   assert.equal(ui("https://r.openbower.ai"), "https://us.posthog.com");
   assert.equal(ui("https://eu.i.posthog.com"), "https://eu.posthog.com");
   assert.equal(ui("https://posthog.acme.com"), undefined);
+});
+
+test("only the marketing site waits for consent", () => {
+  // FAILS if the cookie banner's site keeps a cookie before an answer,
+  // or the signed-in app starts asking.
+  const marketing = posthogOptions(analyticsStart({ key: "k", host: undefined }, ANALYTICS_SURFACE.MARKETING)!);
+  const app = posthogOptions(analyticsStart({ key: "k", host: undefined }, ANALYTICS_SURFACE.APP)!);
+  assert.equal(marketing.cookieless_mode, "on_reject");
+  assert.equal(app.cookieless_mode, undefined);
+});
+
+test("an unanswered visit on the marketing site is still counted", () => {
+  // FAILS if a visitor who never answers the banner sends nothing (pending
+  // under on_reject captures only when opted out by default).
+  const marketing = posthogOptions(analyticsStart({ key: "k", host: undefined }, ANALYTICS_SURFACE.MARKETING)!);
+  const app = posthogOptions(analyticsStart({ key: "k", host: undefined }, ANALYTICS_SURFACE.APP)!);
+  assert.equal(marketing.opt_out_capturing_by_default, true);
+  assert.equal(app.opt_out_capturing_by_default, undefined);
 });
 

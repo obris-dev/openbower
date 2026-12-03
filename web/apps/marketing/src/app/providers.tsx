@@ -1,19 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AnalyticsInitializer, ANALYTICS_SURFACE, analyticsStart } from "@bower/analytics";
+import { AnalyticsInitializer } from "@bower/analytics";
 import { BowerThemeProvider } from "@bower/ui";
 
-// Off unless the build names a key (our hosted Worker's build settings,
-// or your own): a checkout sends nothing.
-const ANALYTICS = analyticsStart(
-  { key: process.env.NEXT_PUBLIC_POSTHOG_KEY, host: process.env.NEXT_PUBLIC_POSTHOG_HOST },
-  ANALYTICS_SURFACE.MARKETING,
-);
+import { CookieBanner } from "./_components/CookieBanner";
+import { ANALYTICS } from "./_lib/analytics";
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <BowerThemeProvider>
+      {/* First in the document: a keyboard or screen reader meets the cookie
+          choice before the page (it is fixed, so it still sits at the foot). */}
+      {ANALYTICS?.askConsent ? <CookieBanner /> : null}
       {children}
       <AnalyticsInitializer start={ANALYTICS} />
     </BowerThemeProvider>

@@ -1,6 +1,8 @@
 import Link from "next/link";
 
+import { ANALYTICS } from "../_lib/analytics";
 import { DOCS_URL, GITHUB_URL } from "../_lib/urls";
+import { CookieSettingsButton } from "./CookieSettingsButton";
 import { GithubLink } from "./GithubLink";
 
 /** Two groups, which is the information: the fine print (who holds the
@@ -26,6 +28,8 @@ export function Footer() {
           <Link href="/terms" className={quiet}>
             Terms
           </Link>
+          {/* Only where this build asks: a build without a key sets no cookie. */}
+          {ANALYTICS?.askConsent ? <CookieSettingsButton className={quiet} /> : null}
         </div>
         <div className="flex gap-6">
           <a href={DOCS_URL} target="_blank" rel="noreferrer noopener" className={quiet}>
