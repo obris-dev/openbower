@@ -46,6 +46,9 @@ from sheets.ingest.refusals import PUSH_REFUSALS, push_refusal
 from sheets.models import Sheet
 from sheets.serializers import IngestRequest, ingest_schema_wire, sheet_summary
 from sheets.services.columns import ColumnRefused
+from telemetry.actions import track_action
+from telemetry.constants import TelemetryEvent
+from telemetry.events import SignalCreated
 
 from .authentication import WebhookTokenAuthentication
 from .constants import KEY_LIMIT_DETAIL, PREVIEW_RUNNING_DETAIL, SignalsErrorCode
@@ -263,10 +266,12 @@ class SignalsView(_SignalsScopedView):
             operation = CreateCustomSignalOperation(account_id=user.account_id, user_id=user.id, **fields)
             issued = operation.run()
             created = _issued(issued)
+            track_action(request, TelemetryEvent.SIGNAL_CREATED, SignalCreated(type=signal_type))
             return Response(created.model_dump(), status=201)
         if not isinstance(request.auth, AppSession):
             raise HostedNeedsSession(signal_type)
         log = CreateLogOperation(request.auth, signal_type=signal_type, **fields).run()
+        track_action(request, TelemetryEvent.SIGNAL_CREATED, SignalCreated(type=signal_type))
         detail = _detail(log)
         return Response(detail.model_dump(), status=201)
 

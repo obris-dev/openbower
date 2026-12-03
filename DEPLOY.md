@@ -15,6 +15,7 @@ The install puts one command on your PATH, `bower-admin`: a shim in `~/.local/bi
 | `upgrade [tag\|branch]` | bare: move forward to the newest release tag and rebuild; named: move to that tag or branch in either direction, with a one-line warning when the target lacks this checkout's commit |
 | `status` / `logs [service...]` / `version` | what is running, the logs (all or one service), the installed and newest versions |
 | `tools` / `dbshell` | the tool matrix (which vendor serves each tool, and its readiness); a psql shell on the database |
+| `telemetry [status\|enable\|disable]` | this install's pseudonymous usage telemetry, with the stack running ([TELEMETRY.md](apps/core/TELEMETRY.md)) |
 | `doctor` | the prerequisites checklist on its own |
 | `reload` | apply a hand edit to `config/providers.toml` or `config/tools.toml`: restarts the services that read them |
 | `setup` / `providers` | configure where models run (`config/providers.toml`) and the search vendor (`config/tools.toml`). `providers` prints what each source serves, or why it cannot |
@@ -36,7 +37,7 @@ A working deploy is the services below plus a one-shot migrator; `docker-compose
 | autofill-provisioner, autofill-consumer | the same two roles for automatic runs (a pushed row's AI columns) | `bower-admin logs autofill-provisioner autofill-consumer` |
 | preview-consumer | the builder's Test on its own lane: the autofill provisioner routes a preview run here, so a watched one-row diagnostic never waits behind a fill or a pushed-row burst | `bower-admin logs preview-consumer` |
 | ingest-worker | the webhook ingest consumer | `bower-admin logs ingest-worker` |
-| cron    | supercronic over `apps/core/crontab`: scheduled maintenance (the hourly prune of preview runs older than a day, the stale-run reclaim, the deferred flush and delivery prune) | `bower-admin logs cron` |
+| cron    | supercronic over `apps/core/crontab`: scheduled maintenance (the hourly prune of preview runs older than a day, the stale-run reclaim, the deferred flush and delivery prune), and the daily telemetry heartbeat | `bower-admin logs cron` |
 | web     | the Next.js apps: the product app on :3003, the marketing site on :3004 | `bower-admin logs web` |
 
 The database and the web dependencies survive in named volumes; the Python venv is an anonymous volume the next start re-syncs; a stray one per upgrade is the only accumulation, and Docker's own `docker volume prune` reclaims them. SIGTERM or SIGINT lets a consumer's rows in flight finish before it exits, so stopping or restarting one is always safe and can take a while. `bower-admin up db` starts just the database, which is what the host-run test suite needs.
@@ -46,6 +47,7 @@ Environment facts (`apps/core/.env.example` carries the full annotated list):
 - `AUTH_TOKEN_ENCRYPTION_KEY` (or `DJANGO_SECRET_KEY`, when it is unset) encrypts what the app keeps for later: sign-in sessions, the signals sync key, and custom signals' webhook URLs. Changing it signs everyone out, needs a Reconnect for signals, and leaves each webhook URL unshowable until it is rotated (pushes to it keep working). Change it deliberately.
 - `DJANGO_ENV` is always explicit (`local` for a machine you own, `cloud` for a deployed instance; unset refuses to start). The api and the workers read the same settings profile, so they see the same providers and search configuration.
 - Repointing the app at a different identity provider means setting both halves: `OPENBOWER_AUTH_URL`, the identity (the browser's authorize target, and the audience the token names), and `OPENBOWER_AUTH_INTERNAL_URL`, the transport this process dials. The signals service takes the matching pair.
+- Usage telemetry goes out to PostHog (`us.i.posthog.com`, HTTPS) from core and the cron, on by default and pseudonymous; [TELEMETRY.md](apps/core/TELEMETRY.md) lists what is sent and the off switches (`bower-admin telemetry disable`, or `DO_NOT_TRACK=1` in `apps/core/.env`). A network that blocks it costs nothing: each send gives up and the event is dropped.
 - A custom signal's webhook URL (`/v1/signals/{id}/ingest/{token}`) carries its secret in the path. The app masks it in its own request logs; keep it out of any proxy access log you put in front of the api.
 
 Run ONE consumer process per lane per deploy (manual, autofill, preview), which is what the compose file ships. The row-claim design is multi-worker safe, but each process enforces a source's declared concurrency ceiling on its own, so a second consumer of the same lane would double the load on that source. Multi-worker scale-out ships as an operated story (docs and compose profiles) when it lands.

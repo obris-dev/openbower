@@ -30,3 +30,7 @@ INFERENCE_SOURCES = {}
 # it mocks.
 TOOL_VENDOR_KEYS = {}
 TOOL_WIRING = {"web_search": "serper", "find_contacts": "serper"}
+
+# Hermetic telemetry: no key, so nothing is ever sent; a telemetry test
+# sets one and mocks the send.
+POSTHOG_API_KEY = ""

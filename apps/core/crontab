@@ -13,3 +13,7 @@
 0 * * * * uv run --frozen --package openbower-core python apps/core/manage.py prune_webhook_deliveries
 0 * * * * uv run --frozen --package openbower-core python apps/core/manage.py prune_ingest_inbox
 * * * * * uv run --frozen --package openbower-core python apps/core/manage.py flush_deferred
+# The pseudonymous daily heartbeat (telemetry): hourly, the command keeps it
+# to one a day and sends nothing when telemetry is off or the deployment
+# is hosted.
+30 * * * * uv run --frozen --package openbower-core python apps/core/manage.py emit_telemetry_heartbeat

@@ -47,6 +47,7 @@ LOCAL_APPS = [
     "agents",
     "webhooks",
     "jobs",
+    "telemetry",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -311,6 +312,15 @@ except (OSError, UnicodeDecodeError):
 # operator config refuses at boot instead of truncating mid-URL.
 SUPPORT_FOLLOWUP_MAX_LENGTH = 128
 SUPPORT_FOLLOWUP = "check the API server's logs"
+# Usage telemetry (apps/core/TELEMETRY.md). No key ships in the code:
+# a self-hosted install gets its project's key in apps/core/.env from
+# `bower-admin install` (or upgrade), the hosted deployment from its
+# configmap. Unset or empty, nothing is sent.
+POSTHOG_API_KEY = os.environ.get("POSTHOG_API_KEY", "")
+POSTHOG_HOST = os.environ.get("POSTHOG_HOST") or "https://us.i.posthog.com"
+# The consoledonottrack.com convention: any set value but 0 or false
+# turns telemetry off, whatever the key or the install's mode.
+DO_NOT_TRACK = os.environ.get("DO_NOT_TRACK", "").strip().lower() not in ("", "0", "false")
 # True everywhere but the hosted profile: the web shows the operator's
 # setup walkthrough (bower-admin, the config files) only on a deployment
 # its user can configure.
@@ -386,6 +396,9 @@ LOGGING = {
             "datefmt": "%Y-%m-%d %H:%M:%SZ",
         },
     },
+    "filters": {
+        "without_traceback": {"()": "telemetry.log_filters.WithoutTraceback"},
+    },
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
@@ -406,5 +419,11 @@ LOGGING = {
             "propagate": False,
         }
         for app in [*LOCAL_APPS, "resource_server"]
+    }
+    | {
+        # The PostHog library logs a failed send itself, out of
+        # telemetry's reach: on the console like every logger, warnings
+        # and up, one line each (a blocked network is expected).
+        "posthog": {"handlers": ["console"], "level": "WARNING", "filters": ["without_traceback"], "propagate": False},
     },
 }

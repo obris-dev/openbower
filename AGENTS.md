@@ -435,3 +435,24 @@ live in a separate private repo.
   (`mark_rejected(key_id)`), never a retry, and the key serves again only
   once a person's `reconnect`, or `ensure` on their next feed, replaces
   it.
+- Telemetry (`apps/core/telemetry`, promised in `apps/core/TELEMETRY.md`)
+  is sent by the SERVER through `TelemetryService.Global`, whose two
+  senders never raise: the deployment's own events (`capture_as`, inline
+  from one-off commands: the daily heartbeat from every deployment, the
+  install events from a self-hosted one only) and a person's actions
+  (`track`, via `telemetry.actions.track_action` on a view's success
+  path, sent on commit to the background queue). Its other methods (the
+  row, the mode, the day claim) raise a database error like any query. An event carries counts,
+  kinds, flags and the version, never content (a value, a prompt, a
+  name, a URL, a model or source name); each action's keys are declared
+  once in `telemetry/events.py` (the sender drops any other), the
+  heartbeat's are pinned by `HeartbeatProps`, and a new event or key lands in TELEMETRY.md in
+  the same change. Hosted (`SELF_HOSTED` False) names the person (id,
+  email on the person); self-hosted sends only `anonymous_user_id`'s
+  keyed hash and the install's id. No key ships in the code (the
+  setting has no default, unset sends nothing): `bower-admin install`
+  and `upgrade` write the self-hosted project's into `apps/core/.env`
+  (`ensure_telemetry_key`, never over an operator's line), and the
+  hosted deployment's comes from its configmap.
+  Nothing without a key or with DO_NOT_TRACK; a self-hosted install also
+  stops when turned off.

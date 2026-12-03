@@ -65,6 +65,7 @@ main() {
         providers) cmd_providers "$@" ;;
         tools)     cmd_tools "$@" ;;
         dbshell)   cmd_dbshell "$@" ;;
+        telemetry) cmd_telemetry "$@" ;;
         help | -h | --help) cmd_help ;;
         *) printf '%s\n\n' "unknown command: $_cmd" >&2; cmd_help >&2; exit 2 ;;
     esac

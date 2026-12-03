@@ -18,7 +18,7 @@ from rest_framework.response import Response
 
 from agents.models import Agent
 from agents.serializers import AgentConfigRequest
-from agents.services import AgentNotFound, AgentOutputsInUse
+from agents.services import AgentNotFound, AgentOutputsInUse, AgentService
 from auth_client.authentication import AppSessionAuthentication
 from common.views import ScopedView
 from openbower_kernel.fields import min_ulid_at
@@ -26,6 +26,7 @@ from openbower_kernel.pagination import next_cursor_from, parse_limit
 from openbower_schema.agents import AgentConfig
 from openbower_schema.fills import ColumnAgentWire, FillRunPage
 from openbower_schema.sheets import (
+    AiColumn,
     FoldersList,
     ImportResult,
     PlainColumn,
@@ -35,9 +36,13 @@ from openbower_schema.sheets import (
     SheetRowsPage,
     SheetsPage,
     SkippedCellWire,
+    WebhookColumn,
 )
 from openbower_schema.webhooks import WebhookColumnPreviewResponse, WebhookColumnTestResponse
 from resource_server import MachineTokenAuthentication
+from telemetry.actions import track_action
+from telemetry.constants import ColumnAgent, TelemetryEvent
+from telemetry.events import ColumnAdded, FillStarted, SheetCreated
 from webhooks.serializers import delivery_model
 
 from .column_refusals import column_refusal_status
@@ -113,6 +118,11 @@ from .services.workflows import NodeNotFound
 
 logger = logging.getLogger(__name__)
 
+# Column kinds as the contract names them, for the column_added event.
+_PLAIN_KIND = PlainColumn.model_fields["kind"].default
+_AI_KIND = AiColumn.model_fields["kind"].default
+_WEBHOOK_KIND = WebhookColumn.model_fields["kind"].default
+
 # Refusal codes that answer 409 (a conflict with the resource's state:
 # the same request succeeds once the world changes, or belongs to
 # another surface, as a saved agent's edit belongs to the builder);
@@ -187,6 +197,10 @@ class _ScopedView(ScopedView):
         return FillAdmissionService(account_id=self.request.user.account_id, user_id=self.request.user.id)
 
     @cached_property
+    def agents(self) -> AgentService:
+        return AgentService(account_id=self.request.user.account_id)
+
+    @cached_property
     def fills(self) -> FillService:
         return FillService(account_id=self.request.user.account_id)
 
@@ -248,6 +262,7 @@ class SheetsView(_ScopedView):
             columns=columns,
             origin=SheetOrigin.MANUAL,
         )
+        track_action(request, TelemetryEvent.SHEET_CREATED, SheetCreated(origin=target_sheet.origin))
         return Response(sheet_wire(target_sheet), status=201)
 
 
@@ -496,6 +511,7 @@ class ColumnsView(_ScopedView):
             return Response({"error": e.code, "detail": str(e)}, status=column_refusal_status(e))
         except SheetNotFound as e:
             raise NotFound("no sheet with that id") from e
+        track_action(request, TelemetryEvent.COLUMN_ADDED, ColumnAdded(kind=_PLAIN_KIND, type=data["type"]))
         return Response(sheet_detail_wire(target_sheet))
 
 
@@ -541,6 +557,20 @@ class AiColumnView(_ScopedView):
             raise NotFound("no sheet with that id") from e
         except AgentNotFound as e:
             raise NotFound("no agent with that id") from e
+        if config is not None:
+            agent, provider = ColumnAgent.OWN, config.provider
+        else:
+            agent = ColumnAgent.SAVED
+            # The column is already created: a saved agent deleted since
+            # leaves the event without its provider, never the add a 500.
+            try:
+                provider = self.agents.get(data["agent_id"]).provider
+            except AgentNotFound:
+                provider = None
+        added = ColumnAdded(kind=_AI_KIND, agent=agent)
+        if provider:
+            added["provider"] = provider
+        track_action(request, TelemetryEvent.COLUMN_ADDED, added)
         return Response(sheet_detail_wire(target_sheet), status=201)
 
 
@@ -635,6 +665,7 @@ class ColumnWebhookView(_ScopedView):
             return Response({"error": e.code, "detail": str(e)}, status=column_refusal_status(e))
         except SheetNotFound as e:
             raise NotFound("no sheet with that id") from e
+        track_action(request, TelemetryEvent.COLUMN_ADDED, ColumnAdded(kind=_WEBHOOK_KIND))
         return Response(sheet_detail_wire(target_sheet), status=201)
 
 
@@ -736,6 +767,9 @@ class ColumnFillView(_ScopedView):
             raise NotFound("no fill column with that key") from e
         except AgentNotFound as e:
             raise NotFound("no agent with that id") from e
+        # 0 is the serializer's "all rows"; a count names the first N.
+        scoped = bool(serializer.validated_data["max_row_count"])
+        track_action(request, TelemetryEvent.FILL_STARTED, FillStarted(scoped=scoped))
         return Response(fill_run_wire(fill), status=201)
 
 
@@ -852,6 +886,7 @@ class SheetImportView(_ScopedView):
         except (CsvUnusable, CsvTooLarge) as e:
             raise ValidationError(str(e)) from e
         wire = ImportResult(sheet=sheet_wire(stats.target), rows=stats.rows, skipped=stats.skipped)
+        track_action(request, TelemetryEvent.SHEET_CREATED, SheetCreated(origin=stats.target.origin))
         return Response(wire.model_dump(), status=201)
 
 

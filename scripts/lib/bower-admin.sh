@@ -34,6 +34,14 @@ PROVIDERS_TEMPLATE=config/templates/providers.example.toml
 TOOLS=config/tools.toml
 TOOLS_TEMPLATE=config/templates/tools.example.toml
 CORE_ENV=apps/core/.env
+# The self-hosted installs' PostHog project (apps/core/TELEMETRY.md). A
+# project key is write-only and public by design. It lives here, not in
+# the settings: install and upgrade write it into $CORE_ENV, so a checkout
+# that never ran them (a contributor's `make up`, a fork) sends nothing.
+SELF_HOST_POSTHOG_KEY=phc_yMoKVpDPfhDzYmfRKs2mUf55q43cNJq5hPFfs8Gt27fp
+# The relay those events go through: PostHog's managed proxy on our own
+# domain, so the vendor or project can change without touching an install.
+SELF_HOST_POSTHOG_HOST=https://r.openbower.ai
 BIN_DIR="${OPENBOWER_BIN_DIR:-$HOME/.local/bin}"
 APP_URL="http://localhost:3003"
 # Ollama's default endpoint, the menu's first suggestion for a server
@@ -201,6 +209,53 @@ seed_config() {
     seed_file "$TOOLS" "$TOOLS_TEMPLATE" " (web search through DuckDuckGo; edit it for metered vendors)"
     # config/providers.toml is deliberately NOT seeded here: `setup` owns
     # it, so its absence is the one fact that says setup has not run.
+    honor_do_not_track
+}
+
+# Whether this shell exported an opt-out (consoledonottrack.com: any
+# value but 0 or false).
+shell_opts_out() {
+    _dnt="$(printf '%s' "${DO_NOT_TRACK:-}" | tr '[:upper:]' '[:lower:]' | tr -d ' ')"
+    case "$_dnt" in '' | 0 | false) return 1 ;; esac
+    return 0
+}
+
+# Write the self-hosted key (and its relay) into the env file when it holds no
+# POSTHOG_API_KEY line at all: an operator's own key, or an emptied one
+# (their opt-out), is never touched, and an exported opt-out writes none.
+# Run before the containers are (re)created, which is when they read it.
+# Returns 0 only when it wrote the key.
+ensure_telemetry_key() {
+    shell_opts_out && return 1
+    grep -q '^POSTHOG_API_KEY=' "$CORE_ENV" 2>/dev/null && return 1
+    grep -q '^# OpenBower telemetry' "$CORE_ENV" 2>/dev/null \
+        || printf '\n%s\n' "# OpenBower telemetry (apps/core/TELEMETRY.md): the self-hosted project's key and its relay (r.openbower.ai, PostHog)." >> "$CORE_ENV"
+    env_set POSTHOG_API_KEY "$SELF_HOST_POSTHOG_KEY" "$CORE_ENV"
+    # The relay goes with our key only: an operator's own host stays.
+    grep -q '^POSTHOG_HOST=' "$CORE_ENV" || env_set POSTHOG_HOST "$SELF_HOST_POSTHOG_HOST" "$CORE_ENV"
+    return 0
+}
+
+# Said before anything starts, so a person can opt out before the first
+# event rather than read about it after.
+telemetry_notice() {
+    if shell_opts_out; then
+        ok "DO_NOT_TRACK is set: this install sends no usage telemetry"
+        return 0
+    fi
+    warn "OpenBower sends pseudonymous usage telemetry (counts, never your content or who you are)."
+    info "To install with it off, stop now (Ctrl-C) and re-run with DO_NOT_TRACK=1 set for the installer"
+    info "(curl -fsSL https://openbower.ai | DO_NOT_TRACK=1 sh). What it sends: apps/core/TELEMETRY.md"
+}
+
+# The containers read only their env file, never this shell, so an
+# exported DO_NOT_TRACK (consoledonottrack.com: any value but 0 or false)
+# is written there before anything starts. The file then keeps it.
+honor_do_not_track() {
+    shell_opts_out || return 0
+    grep -qx 'DO_NOT_TRACK=1' "$CORE_ENV" 2>/dev/null && return 0
+    env_set DO_NOT_TRACK 1 "$CORE_ENV"
+    ok "DO_NOT_TRACK is set: telemetry off (written to $CORE_ENV)"
 }
 
 # The cross-stack network the hosted services' development copies share
@@ -353,6 +408,14 @@ cmd_status() { compose ps; }
 cmd_logs() { compose logs -f "$@"; }
 cmd_dbshell() { compose exec db psql -U openbower openbower; }
 
+# This install's pseudonymous usage telemetry: status (the default), enable
+# or disable. What it sends is apps/core/TELEMETRY.md.
+# The decision lives in the database, so the stack must be up.
+cmd_telemetry() {
+    core_running || fail "the stack is not running; start it with: bower-admin up (then bower-admin telemetry $*)"
+    run_manage telemetry "$@"
+}
+
 
 # ---------------------------------------------------------------- version
 
@@ -457,6 +520,10 @@ cmd_upgrade() {
 # database volume survives the rebuild, and migrations run in the setup
 # one-shot on every start, so the data comes along.
 cmd_post_upgrade() {
+    seed_config
+    # An install from before telemetry gets its key here, and is told,
+    # before the rebuild recreates the containers that read it.
+    if ensure_telemetry_key; then telemetry_notice; fi
     info "Rebuilding the stack (waits for rows in flight)..."
     cmd_build
     _new="$(cat version.txt 2>/dev/null || echo '?')"
@@ -1099,10 +1166,17 @@ SHIM
 
 cmd_install() {
     cmd_doctor || exit 1
+    telemetry_notice
+    seed_config
+    ensure_telemetry_key || true
     step "Building and starting the stack (the first build takes a while)"
     cmd_build
     cmd_shim
     [ -e "$PROVIDERS" ] || cmd_setup
+    # Tells us an install finished (nothing when telemetry is off). Its
+    # own subshell: a failure inside, even run_manage's fail, never ends
+    # the install.
+    ( run_manage emit_install_completed ) >/dev/null 2>&1 || true
     cat <<SUMMARY
 
 ${GREEN}Your OpenBower is ready.${NC}
@@ -1120,6 +1194,10 @@ Operate it with ${CYAN}bower-admin${NC} (the one command this install puts on yo
   ${CYAN}bower-admin help${NC}        everything else
 
 Model and search vendors are yours to bring: $PROVIDERS and $TOOLS (each file explains its shape).
+
+OpenBower sends pseudonymous usage telemetry (counts, never your content or who you are) so we can see what to build.
+Turn it off any time: ${CYAN}bower-admin telemetry disable${NC}, or for good with DO_NOT_TRACK=1 in $CORE_ENV
+(then ${CYAN}bower-admin up${NC}). What it sends: apps/core/TELEMETRY.md
 SUMMARY
     [ -z "$PATH_HINT" ] || printf '%s\n\n' "${YELLOW}${PATH_HINT}${NC}"
 }
@@ -1148,6 +1226,8 @@ bower-admin: operate a self-hosted OpenBower
   providers            the source matrix (what each inference source serves, or why not)
   tools                the tool matrix (which vendor serves web search and finding contacts, and its readiness)
   dbshell              a psql shell on the database
+  telemetry [status|enable|disable]
+                       this install's pseudonymous usage telemetry (apps/core/TELEMETRY.md)
   help                 this
 
 Env:

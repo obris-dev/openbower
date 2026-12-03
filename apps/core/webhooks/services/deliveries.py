@@ -6,8 +6,9 @@ exposed as `WebhookDeliveryService.Global`, the sessions service's split."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+from django.db.models import Count
 from django.utils import timezone
 
 from openbower_kernel.batches import iter_id_pages
@@ -39,6 +40,17 @@ class WebhookDeliveryGlobal:
             WebhookDelivery.objects.filter(id__in=page).delete()
             purged += len(page)
         return purged
+
+    @staticmethod
+    def count_by_status_between(start: datetime, end: datetime) -> dict[str, int]:
+        """Real deliveries (not tests) made in [start, end), by status, for
+        the telemetry heartbeat: an id range, so windows never overlap."""
+        rows = (
+            WebhookDelivery.objects.filter(id__gte=min_ulid_at(start), id__lt=min_ulid_at(end), test=False)
+            .values("status")
+            .annotate(n=Count("id"))
+        )
+        return {row["status"]: row["n"] for row in rows}
 
 
 class WebhookDeliveryService:

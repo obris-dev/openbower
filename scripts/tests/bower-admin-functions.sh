@@ -111,5 +111,41 @@ case "$(uname -s)" in Darwin) want=600 ;; *) [ "$(id -u)" = 1000 ] && want=600 |
 case "$(uname -s)" in Darwin) mode="$(stat -f %Lp "$f")" ;; *) mode="$(stat -c %a "$f")" ;; esac
 expect "mode for this host and uid" "$mode" "$want"
 
+
+echo "honor_do_not_track: an exported opt-out reaches the env file, once"
+CORE_ENV="$T/core.env"; printf 'DJANGO_SECRET_KEY=x\n' > "$CORE_ENV"
+DO_NOT_TRACK='' honor_do_not_track >/dev/null
+expect "unset leaves the file alone" "$(grep -c '^DO_NOT_TRACK=' "$CORE_ENV")" "0"
+DO_NOT_TRACK=0 honor_do_not_track >/dev/null
+expect "0 leaves it alone" "$(grep -c '^DO_NOT_TRACK=' "$CORE_ENV")" "0"
+DO_NOT_TRACK=FALSE honor_do_not_track >/dev/null
+expect "false in any case leaves it alone" "$(grep -c '^DO_NOT_TRACK=' "$CORE_ENV")" "0"
+DO_NOT_TRACK=1 honor_do_not_track >/dev/null
+expect "1 writes DO_NOT_TRACK=1" "$(grep -x 'DO_NOT_TRACK=1' "$CORE_ENV")" "DO_NOT_TRACK=1"
+DO_NOT_TRACK=yes honor_do_not_track >/dev/null
+expect "a second opt-out writes no second line" "$(grep -c '^DO_NOT_TRACK=' "$CORE_ENV")" "1"
+expect "the other keys survive" "$(grep -c '^DJANGO_SECRET_KEY=x$' "$CORE_ENV")" "1"
+
+echo "ensure_telemetry_key: written once into an env file without one, never over an operator's choice"
+CORE_ENV="$T/core-key.env"; printf 'DJANGO_SECRET_KEY=x\n' > "$CORE_ENV"
+DO_NOT_TRACK='' ensure_telemetry_key; expect "a fresh file gets the key (returns 0)" "$?" "0"
+expect "the key is the self-hosted project's" "$(grep '^POSTHOG_API_KEY=' "$CORE_ENV")" "POSTHOG_API_KEY=$SELF_HOST_POSTHOG_KEY"
+expect "the relay goes with it" "$(grep '^POSTHOG_HOST=' "$CORE_ENV")" "POSTHOG_HOST=$SELF_HOST_POSTHOG_HOST"
+expect "with a comment saying what it is" "$(grep -c '^# OpenBower telemetry' "$CORE_ENV")" "1"
+DO_NOT_TRACK='' ensure_telemetry_key; expect "a second run writes nothing (returns 1)" "$?" "1"
+expect "the comment is written once" "$(grep -c '^# OpenBower telemetry' "$CORE_ENV")" "1"
+expect "still one key line" "$(grep -c '^POSTHOG_API_KEY=' "$CORE_ENV")" "1"
+printf 'POSTHOG_API_KEY=\n' > "$CORE_ENV"
+DO_NOT_TRACK='' ensure_telemetry_key
+expect "an emptied key (the operator's opt-out) stays empty" "$(grep '^POSTHOG_API_KEY=' "$CORE_ENV")" "POSTHOG_API_KEY="
+printf 'POSTHOG_API_KEY=phc_their_own\n' > "$CORE_ENV"
+DO_NOT_TRACK='' ensure_telemetry_key
+expect "an operator's own key stays theirs" "$(grep '^POSTHOG_API_KEY=' "$CORE_ENV")" "POSTHOG_API_KEY=phc_their_own"
+printf 'POSTHOG_HOST=https://eu.i.posthog.com\n' > "$CORE_ENV"
+DO_NOT_TRACK='' ensure_telemetry_key
+expect "an operator's own host stays theirs" "$(grep '^POSTHOG_HOST=' "$CORE_ENV")" "POSTHOG_HOST=https://eu.i.posthog.com"
+printf 'DJANGO_SECRET_KEY=x\n' > "$CORE_ENV"
+DO_NOT_TRACK=1 ensure_telemetry_key
+expect "an exported opt-out writes no key" "$(grep -c '^POSTHOG_API_KEY=' "$CORE_ENV")" "0"
 if [ "$fails" -gt 0 ]; then printf '\n%s assertion(s) failed\n' "$fails"; exit 1; fi
 printf '\nall assertions passed\n'
