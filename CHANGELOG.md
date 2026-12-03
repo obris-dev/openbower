@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.18](https://github.com/obris-dev/openbower/compare/v0.0.17...v0.0.18) (2026-12-03)
+
+
+### Features
+
+* **web:** a cookie choice on the marketing site ([#191](https://github.com/obris-dev/openbower/issues/191)) ([092c08b](https://github.com/obris-dev/openbower/commit/092c08b7bdf6be725a6d240e32960a428d83af34))
+
 ## [0.0.17](https://github.com/obris-dev/openbower/compare/v0.0.16...v0.0.17) (2026-12-03)
 
 
