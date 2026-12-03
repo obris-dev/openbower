@@ -46,7 +46,7 @@ export default function PrivacyPage() {
         <p>
           <strong>Usage.</strong> Which pages of the website and the hosted app you visit and which features you use,
           such as creating a sheet or adding a column, through PostHog. In the hosted app these events carry your
-          account&apos;s identifier and never the text of your sheets, prompts or results.
+          account&apos;s identifier and email address, and never the text of your sheets, prompts or results.
         </p>
         <p>
           <strong>Updates you ask for.</strong> The email address you give us to hear from us, and nothing else about

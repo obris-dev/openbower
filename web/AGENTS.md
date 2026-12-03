@@ -226,7 +226,8 @@ violation shipped once and got caught).
   carries keeps only its attribution query (`scrub.ts`, tested). On the
   marketing site, an element showing a person's own data carries
   `NO_CAPTURE_CLASS`.
-- The app identifies a person by id alone, and resets on sign-out.
+- The app identifies a person by id, with their email as a person
+  property (the one personal field sent), and resets on sign-out.
 
 ## Errors, status, and copy
 

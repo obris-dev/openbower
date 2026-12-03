@@ -26,11 +26,12 @@ export function track(event: AnalyticsEvent, properties?: EventProperties): void
   })();
 }
 
-/** Ties this browser's events to a signed-in person, by id alone. */
-export function identifyUser(userId: string): void {
+/** Ties this browser's events to a signed-in person: keyed by their id,
+ * with their email on the person so a dashboard says who it is. */
+export function identifyUser(user: { id: string; email: string }): void {
   void (async () => {
     const posthog = await getPostHog();
-    posthog?.identify(userId);
+    posthog?.identify(user.id, { email: user.email });
   })();
 }
 

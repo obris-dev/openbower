@@ -17,9 +17,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user } = useUser();
   const userId = user?.id;
+  const userEmail = user?.email;
   useEffect(() => {
-    if (userId) identifyUser(userId);
-  }, [userId]);
+    if (userId && userEmail) identifyUser({ id: userId, email: userEmail });
+  }, [userId, userEmail]);
 
   const navigation = [
     {
