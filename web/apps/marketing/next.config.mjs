@@ -4,6 +4,6 @@ const nextConfig = {
   // Every workspace package the app imports must be listed, or `next
   // build` ships it untranspiled and its env-derived origins resolve
   // undefined in production (dev hides this behind localhost fallbacks).
-  transpilePackages: ["@bower/ui"],
+  transpilePackages: ["@bower/analytics", "@bower/ui"],
 };
 export default nextConfig;

@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Bot, Radio, Table2 } from "lucide-react";
+import { identifyUser } from "@bower/analytics";
 import { Sidebar, ThemeToggle } from "@bower/ui";
 import { webRoutes } from "@bower/api";
 import { useUser } from "@bower/auth";
@@ -14,6 +16,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useUser();
+  const userId = user?.id;
+  const userEmail = user?.email;
+  // Names the person behind this browser's pageviews: the same id the
+  // server's events for them use. Nothing without a key in the build.
+  useEffect(() => {
+    if (userId) identifyUser({ id: userId, email: userEmail });
+  }, [userId, userEmail]);
 
   const navigation = [
     {
