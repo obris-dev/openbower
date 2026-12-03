@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Button, Input } from "@bower/ui";
+import { ANALYTICS_EVENT, NO_CAPTURE_CLASS, track } from "@bower/analytics";
+import { Button, cn, Input } from "@bower/ui";
 
 import { submitWaitlist } from "../_lib/waitlist";
 
@@ -27,8 +28,12 @@ export function WaitlistForm({ source }: { source: string }) {
     setFailed(false);
     try {
       const result = await submitWaitlist(email.trim(), source);
-      if (result.ok) setJoined(true);
-      else setFailed(true);
+      if (!result.ok) {
+        setFailed(true);
+        return;
+      }
+      setJoined(true);
+      track(ANALYTICS_EVENT.WAITLIST_SIGNUP, { source });
     } catch {
       setFailed(true);
     } finally {
@@ -41,7 +46,7 @@ export function WaitlistForm({ source }: { source: string }) {
       <div role="status" aria-live="polite" className="rounded-md border border-signal/40 bg-signal/10 px-4 py-3.5 text-left">
         <p className="text-base font-semibold text-ink dark:text-paper">You&rsquo;re on the list.</p>
         <p className="mt-1 text-sm text-ink/70 dark:text-paper/70">
-          We&rsquo;ll reach <span className="font-medium text-ink dark:text-paper">{email.trim()}</span> when the hosted
+          We&rsquo;ll reach <span className={cn(NO_CAPTURE_CLASS, "font-medium text-ink dark:text-paper")}>{email.trim()}</span> when the hosted
           version opens.
         </p>
       </div>

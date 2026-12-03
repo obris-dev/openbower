@@ -16,6 +16,7 @@ import {
   useToast,
 } from "@bower/ui";
 import { MoreHorizontal, Pencil } from "lucide-react";
+import { ANALYTICS_EVENT, track } from "@bower/analytics";
 import {
   fetchCellDetail,
   deleteSheet,
@@ -400,6 +401,7 @@ export function Sheet({
     const res = await postColumnFill(detail.id, columnKey, { max_row_count: opts.maxRowCount });
     if (redirectIfUnauthenticated(res)) return null;
     if (res.status !== "ok") return res.message;
+    track(ANALYTICS_EVENT.FILL_STARTED, { scoped: opts.maxRowCount !== undefined });
     // The new run and its pending outcomes exist only server-side:
     // re-attach the poll loop (fire-and-forget; its promise settles
     // when the fill ENDS) and re-read the loaded rows.

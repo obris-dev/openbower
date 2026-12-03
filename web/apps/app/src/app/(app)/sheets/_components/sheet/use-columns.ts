@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { ANALYTICS_EVENT, track } from "@bower/analytics";
 import { useToast } from "@bower/ui";
 import {
   COLUMN_ORDER_STALE_CODE,
@@ -189,6 +190,7 @@ export function useColumns(initialDetail: SheetDetail): {
       if (redirectIfUnauthenticated(res)) return LEAVING;
       if (res.status !== "ok") return { ok: false, error: res.code ?? "", detail: res.message };
       setDetail(res.data);
+      track(ANALYTICS_EVENT.COLUMN_ADDED, { kind: "webhook" });
       return { ok: true };
     },
     [detail.id],
@@ -230,6 +232,7 @@ export function useColumns(initialDetail: SheetDetail): {
       setDetail(res.data);
       const key = createdColumnKey(res.data.columns);
       if (key === null) return { ok: false, error: "", detail: GENERIC_FAILURE };
+      track(ANALYTICS_EVENT.COLUMN_ADDED, { kind: "ai" });
       return { ok: true, key };
     },
     [detail.id],
@@ -258,6 +261,7 @@ export function useColumns(initialDetail: SheetDetail): {
       if (!ensureOk(res, toast, { title: "Column not added" })) return;
       setPendingColumn(null);
       setDetail(res.data);
+      track(ANALYTICS_EVENT.COLUMN_ADDED, { kind: "plain", type });
     },
     [detail.id, pendingColumn, toast],
   );

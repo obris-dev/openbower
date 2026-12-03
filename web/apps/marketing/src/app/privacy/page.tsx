@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" effective="October 16, 2026">
+    <LegalPage title="Privacy policy" effective="December 2, 2026">
       <Section title="1. Who this covers">
         <p>
           OpenBower is operated by Obris LLC (&quot;we&quot;). This policy covers the website at openbower.ai, the
@@ -44,6 +44,11 @@ export default function PrivacyPage() {
           operate and secure the Service.
         </p>
         <p>
+          <strong>Usage.</strong> Which pages of the website and the hosted app you visit and which features you use,
+          such as creating a sheet or adding a column, through PostHog. In the hosted app these events carry your
+          account&apos;s identifier and never the text of your sheets, prompts or results.
+        </p>
+        <p>
           <strong>Updates you ask for.</strong> The email address you give us to hear from us, and nothing else about
           you.
         </p>
@@ -67,7 +72,8 @@ export default function PrivacyPage() {
 
       <Section title="5. Who else sees it">
         <p>
-          The infrastructure providers that host the Service and deliver its email, under contracts that limit them to
+          The infrastructure providers that host the Service, deliver its email and record its usage (PostHog), under
+          contracts that limit them to
           providing that service to us; and authorities when the law requires it. No one else.
         </p>
       </Section>
@@ -75,7 +81,8 @@ export default function PrivacyPage() {
       <Section title="6. Cookies">
         <p>
           The Service sets the cookies sign-in needs: a session cookie at auth.openbower.ai and one at the app. Your
-          theme preference and a remembered email live in your browser alone. There is no advertising or cross-site
+          theme preference and a remembered email live in your browser alone. PostHog keeps a random identifier in a
+          cookie and your browser&apos;s storage to count visits and sessions. There is no advertising or cross-site
           tracking.
         </p>
       </Section>

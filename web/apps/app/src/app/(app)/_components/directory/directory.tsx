@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Folder as FolderIcon, Plus, Radio } from "lucide-react";
+import { ANALYTICS_EVENT, track } from "@bower/analytics";
 import {
   Button,
   Card,
@@ -127,6 +128,7 @@ export function Directory({
     setImporting(false);
     if (!ensureOk(res, toast)) return;
     const { sheet, rows, skipped } = res.data;
+    track(ANALYTICS_EVENT.SHEET_CREATED, { from: "csv" });
     toast.success(
       skipped > 0
         ? `${rows.toLocaleString("en-US")} rows imported, ${skipped} skipped.`
@@ -139,6 +141,7 @@ export function Directory({
   async function quickAdd(kind: "sheet" | "folder") {
     const res = kind === "sheet" ? await createSheet("Untitled sheet") : await createFolder("New folder");
     if (!ensureOk(res, toast)) return;
+    if (kind === "sheet") track(ANALYTICS_EVENT.SHEET_CREATED, { from: "blank" });
     await refresh();
     // Land in rename with the default name ready to overtype.
     setRenaming({ kind, id: res.data.id });

@@ -16,7 +16,7 @@ const nextConfig = {
   // Every workspace package the app imports must be listed, or `next
   // build` ships it untranspiled and its env-derived origins resolve
   // undefined in production (dev hides this behind localhost fallbacks).
-  transpilePackages: ["@bower/ui", "@bower/api", "@bower/auth", "@bower/schema"],
+  transpilePackages: ["@bower/analytics", "@bower/ui", "@bower/api", "@bower/auth", "@bower/schema"],
   // Sheets lived under /lists; bookmarks and shared links still point
   // there. Served before middleware and rendering, query string kept.
   async redirects() {

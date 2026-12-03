@@ -211,6 +211,23 @@ violation shipped once and got caught).
   arrive without a workflow trigger by the append's rule; the receipt
   carries the rows made, and focus lands on the first.
 
+## Analytics
+
+- Usage analytics is PostHog through `@bower/analytics`, mounted once
+  per app in `providers.tsx` with its surface (marketing or app). It
+  loads only when the build carries `NEXT_PUBLIC_POSTHOG_KEY`, which
+  only the hosted builds' `.env.production` does: development and
+  every self-hosted image send nothing.
+- Our own events are named in `ANALYTICS_EVENT` and sent through
+  `track`, after the act succeeds. Their properties are kinds, counts
+  and flags only: never a value, a prompt, a name, or an email.
+- The app masks autocapture's text and attributes (a person's cells,
+  prompts and names are what it would read); every URL an event
+  carries keeps only its attribution query (`scrub.ts`, tested). On the
+  marketing site, an element showing a person's own data carries
+  `NO_CAPTURE_CLASS`.
+- The app identifies a person by id alone, and resets on sign-out.
+
 ## Errors, status, and copy
 
 - Only a **400 or a 409** carries user copy and a classifiable code

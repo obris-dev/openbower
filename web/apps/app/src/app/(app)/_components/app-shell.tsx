@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Bot, Radio, Table2 } from "lucide-react";
+import { identifyUser } from "@bower/analytics";
 import { Sidebar, ThemeToggle } from "@bower/ui";
 import { webRoutes } from "@bower/api";
 import { useUser } from "@bower/auth";
@@ -14,6 +16,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useUser();
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) identifyUser(userId);
+  }, [userId]);
 
   const navigation = [
     {

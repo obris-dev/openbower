@@ -1,3 +1,4 @@
+import { resetUser } from "@bower/analytics";
 import { logout, webRoutes } from "@bower/api";
 
 /** End the session everywhere: the API revokes the app session and
@@ -9,5 +10,6 @@ import { logout, webRoutes } from "@bower/api";
  * redirect that the still-alive IdP session auto-approves). */
 export async function signOut(): Promise<void> {
   const idpLogoutUrl = await logout();
+  resetUser();
   window.location.href = idpLogoutUrl ?? webRoutes.home;
 }
