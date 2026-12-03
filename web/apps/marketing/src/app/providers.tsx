@@ -1,14 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AnalyticsInitializer, ANALYTICS_SURFACE } from "@bower/analytics";
+import { AnalyticsInitializer, marketingStart } from "@bower/analytics";
 import { BowerThemeProvider } from "@bower/ui";
+
+// Only our hosted build's .env.production carries the key, so a
+// self-hosted marketing site sends nothing.
+const ANALYTICS = marketingStart(process.env.NEXT_PUBLIC_POSTHOG_KEY);
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <BowerThemeProvider>
       {children}
-      <AnalyticsInitializer surface={ANALYTICS_SURFACE.MARKETING} maskText={false} />
+      <AnalyticsInitializer start={ANALYTICS} />
     </BowerThemeProvider>
   );
 }

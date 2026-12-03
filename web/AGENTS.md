@@ -213,21 +213,25 @@ violation shipped once and got caught).
 
 ## Analytics
 
-- Usage analytics is PostHog through `@bower/analytics`, mounted once
-  per app in `providers.tsx` with its surface (marketing or app). It
-  loads only when the build carries `NEXT_PUBLIC_POSTHOG_KEY`, which
-  only the hosted builds' `.env.production` does: development and
-  every self-hosted image send nothing.
-- Our own events are named in `ANALYTICS_EVENT` and sent through
-  `track`, after the act succeeds. Their properties are kinds, counts
-  and flags only: never a value, a prompt, a name, or an email.
+- Usage analytics is PostHog through `@bower/analytics`, and the page
+  never decides on its own what it sends. The marketing site starts it
+  from its build's `NEXT_PUBLIC_POSTHOG_KEY`, which only our hosted
+  `.env.production` carries (`marketingStart`). The app asks its server
+  (`GET /v1/telemetry/config`, `AppAnalytics`) and sends exactly what
+  the answer says (`appStart`): the hosted app names the person (id and
+  email); a self-hosted install sends as its anonymous stand-in for
+  them, with the install's id, and keeps nothing in the browser (memory
+  persistence, no person profile); a no, no answer, or a deployment the
+  bundle predates sends nothing.
+- Our own events are named in `ANALYTICS_EVENT` (their values beside
+  them, `SHEET_SOURCE`) and sent through `track`, after the act
+  succeeds. Their properties are kinds, counts and flags only: never a
+  value, a prompt, a name, or an email.
 - The app masks autocapture's text and attributes (a person's cells,
   prompts and names are what it would read); every URL an event
   carries keeps only its attribution query (`scrub.ts`, tested). On the
   marketing site, an element showing a person's own data carries
-  `NO_CAPTURE_CLASS`.
-- The app identifies a person by id, with their email as a person
-  property (the one personal field sent), and resets on sign-out.
+  `NO_CAPTURE_CLASS`. Sign-out resets the person.
 
 ## Errors, status, and copy
 

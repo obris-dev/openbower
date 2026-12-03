@@ -3,11 +3,11 @@
 import { Suspense, useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
-import { configureAnalytics, getPostHog, loadedPostHog, type AnalyticsOptions } from "./client";
+import { getPostHog, loadedPostHog, startAnalytics, type AnalyticsStart } from "./client";
 
 /** Our own events, a contract with the dashboards built on them, so the
- * names live in one place. Properties are counts and kinds only: never a
- * value, a prompt, a name or an email. */
+ * names live in one place. Properties are kinds, counts and flags only:
+ * never a value, a prompt, a name or an email. */
 export const ANALYTICS_EVENT = {
   WAITLIST_SIGNUP: "waitlist_signup",
   SHEET_CREATED: "sheet_created",
@@ -16,9 +16,16 @@ export const ANALYTICS_EVENT = {
 } as const;
 export type AnalyticsEvent = (typeof ANALYTICS_EVENT)[keyof typeof ANALYTICS_EVENT];
 
+/** How a sheet came to be: the button the person pressed. */
+export const SHEET_SOURCE = {
+  CREATE_SHEET: "create_sheet",
+  IMPORT_CSV: "import_csv",
+} as const;
+
 type EventProperties = Record<string, string | number | boolean>;
 
-/** Fire and forget: analytics never holds up, or fails, what it records. */
+/** Fire and forget: analytics never holds up, or fails, what it records.
+ * Nothing at all until the page started analytics. */
 export function track(event: AnalyticsEvent, properties?: EventProperties): void {
   void (async () => {
     const posthog = await getPostHog();
@@ -26,17 +33,8 @@ export function track(event: AnalyticsEvent, properties?: EventProperties): void
   })();
 }
 
-/** Ties this browser's events to a signed-in person: keyed by their id,
- * with their email on the person so a dashboard says who it is. */
-export function identifyUser(user: { id: string; email: string }): void {
-  void (async () => {
-    const posthog = await getPostHog();
-    posthog?.identify(user.id, { email: user.email });
-  })();
-}
-
 /** Forget the person on sign-out, so the next one on this browser starts
- * anonymous. Synchronous: sign-out navigates away straight after. */
+ * as a visitor. Synchronous: sign-out navigates away straight after. */
 export function resetUser(): void {
   loadedPostHog()?.reset();
 }
@@ -57,13 +55,12 @@ function PageviewTracker() {
   return null;
 }
 
-/** Mount once at the root: loads the client (autocapture with it) and
- * records a pageview per navigation. Nothing without a key. */
-export function AnalyticsInitializer(props: AnalyticsOptions) {
-  configureAnalytics(props);
-  useEffect(() => {
-    void getPostHog();
-  }, []);
+/** Starts analytics with what this page sends and records a pageview per
+ * navigation. Null sends nothing: no key in the build, or the server said
+ * no. Mounted once the answer is known, so the first pageview counts. */
+export function AnalyticsInitializer({ start }: { start: AnalyticsStart | null }) {
+  if (!start) return null;
+  startAnalytics(start);
   return (
     <Suspense fallback={null}>
       <PageviewTracker />

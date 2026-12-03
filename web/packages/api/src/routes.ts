@@ -33,6 +33,10 @@ export const apiRoutes = {
     // DELETE: revoke one key.
     apiKey: (id: string) => `/${API_VERSION}/auth/api-keys/${id}`,
   },
+  telemetry: {
+    // GET: whether this browser sends usage analytics, and as whom.
+    config: `/${API_VERSION}/telemetry/config`,
+  },
   agents: {
     // GET the roster / POST create.
     index: `/${API_VERSION}/agents`,

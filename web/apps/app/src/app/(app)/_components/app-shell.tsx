@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Bot, Radio, Table2 } from "lucide-react";
-import { identifyUser } from "@bower/analytics";
 import { Sidebar, ThemeToggle } from "@bower/ui";
 import { webRoutes } from "@bower/api";
 import { useUser } from "@bower/auth";
 
+import { AppAnalytics } from "./app-analytics";
 import { signOut } from "./sign-out";
 
 /** The signed-in chrome: sidebar nav + header. Nav items land with the
@@ -16,11 +15,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useUser();
-  const userId = user?.id;
-  const userEmail = user?.email;
-  useEffect(() => {
-    if (userId && userEmail) identifyUser({ id: userId, email: userEmail });
-  }, [userId, userEmail]);
 
   const navigation = [
     {
@@ -47,6 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       headerActions={<ThemeToggle />}
     >
       {children}
+      <AppAnalytics userId={user?.id} />
     </Sidebar>
   );
 }

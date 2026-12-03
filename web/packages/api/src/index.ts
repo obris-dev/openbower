@@ -29,3 +29,4 @@ export * from "./sheet-verbs.ts";
 export * from "./signals.ts";
 export * from "./signal-types.ts";
 export * from "./webhooks.ts";
+export * from "./telemetry.ts";

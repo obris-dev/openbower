@@ -18,9 +18,10 @@ export default function PrivacyPage() {
           (together, the &quot;Service&quot;).
         </p>
         <p>
-          A self-hosted install of OpenBower is your own. It runs on your machine, and we receive nothing from it
-          except the sign-in described below. Everything else it holds, your sheets, your keys, your results, stays
-          with you.
+          A self-hosted install of OpenBower is your own. It runs on your machine, and we receive from it only the
+          sign-in described below and anonymous usage counts, which never include your content or who you are and
+          which you can turn off (the install&apos;s TELEMETRY.md lists them). Everything else it holds, your sheets,
+          your keys, your results, stays with you.
         </p>
       </Section>
 

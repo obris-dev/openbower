@@ -569,8 +569,9 @@ services:
       # hub has none until its operator registers provider apps).
       NEXT_PUBLIC_AUTH_PROVIDERS: ${NEXT_PUBLIC_AUTH_PROVIDERS:-}
       NEXT_PUBLIC_APP_URL: http://localhost:3003
-      # Usage analytics: none unless the shell names a PostHog key (to
-      # watch events arrive while building them).
+      # The marketing site's usage analytics: none unless the shell names
+      # a PostHog key (to watch events arrive while building them). The
+      # app takes no key: its API says what it sends.
       NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY:-}
       # Server-side fetches cross the compose network instead; localhost
       # inside this container is this container. Read by @bower/api's
