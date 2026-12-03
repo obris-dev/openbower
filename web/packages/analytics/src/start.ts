@@ -1,3 +1,5 @@
+import type { PostHogConfig } from "posthog-js";
+
 /** Which page an event came from, on every event. */
 export const ANALYTICS_SURFACE = {
   MARKETING: "marketing",
@@ -24,6 +26,11 @@ export type AnalyticsStart = {
   /** Captured text and attributes, masked where the page shows a
    * person's own data (the app). */
   maskText: boolean;
+  /** Keep nothing in the browser until the visitor accepts (the marketing
+   * site's cookie banner); until then, and after a decline, PostHog counts
+   * the visit without a cookie. The app's signed-in users are under its
+   * terms. */
+  askConsent: boolean;
 };
 
 /** What this page sends, from its build's two values: nothing without a
@@ -42,5 +49,31 @@ export function analyticsStart(
     uiHost: CLOUD_UI_HOSTS[host],
     surface,
     maskText: surface === ANALYTICS_SURFACE.APP,
+    askConsent: surface === ANALYTICS_SURFACE.MARKETING,
+  };
+}
+
+/** PostHog's options for this page: one module the node lane tests
+ * without loading the library. */
+export function posthogOptions(from: AnalyticsStart): Partial<PostHogConfig> {
+  return {
+    api_host: from.host,
+    ...(from.uiHost ? { ui_host: from.uiHost } : {}),
+    // Visitors count in trends and paths without a stored person; a
+    // person exists once the app identifies one.
+    person_profiles: "identified_only",
+    // The first load and every App Router navigation (a history
+    // change), counted by the library: the client loads once per page,
+    // so a Strict Mode double effect counts nothing twice.
+    capture_pageview: "history_change",
+    capture_pageleave: true,
+    // Asking: an unanswered visit is treated as a decline, so it is
+    // counted without a cookie (on_reject alone sends nothing while
+    // pending); the explicit answer the banner reads stays pending.
+    ...(from.askConsent ? { cookieless_mode: "on_reject" as const, opt_out_capturing_by_default: true } : {}),
+    // Recordings, heatmaps and the like follow the project's settings
+    // in PostHog; the app's text is masked in all of them.
+    mask_all_text: from.maskText,
+    mask_all_element_attributes: from.maskText,
   };
 }

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" effective="December 2, 2026">
+    <LegalPage title="Privacy policy" effective="December 3, 2026">
       <Section title="1. Who this covers">
         <p>
           OpenBower is operated by Obris LLC (&quot;we&quot;). This policy covers the website at openbower.ai, the
@@ -49,8 +49,8 @@ export default function PrivacyPage() {
           (clicks, and where we turn them on, recordings and heatmaps of a visit, with the text on the hosted
           app&apos;s pages hidden), and which features you use, such as creating a sheet or adding a column, through
           PostHog. Once you sign in to the hosted app, this is tied to your account&apos;s identifier and email
-          address, your later visits to the website included, and never includes the text of your sheets, prompts or
-          results.
+          address, your later visits to the website included if you choose Accept all there, and never includes the
+          text of your sheets, prompts or results.
         </p>
         <p>
           <strong>Updates you ask for.</strong> The email address you give us to hear from us, and nothing else about
@@ -85,10 +85,12 @@ export default function PrivacyPage() {
       <Section title="6. Cookies">
         <p>
           The Service sets the cookies sign-in needs: a session cookie at auth.openbower.ai and one at the app. Your
-          theme preference and a remembered email live in your browser alone. PostHog keeps an identifier in a cookie
-          the website and the hosted app share, and in your browser&apos;s storage, to count visits and sessions: a
-          random one until you sign in, your account&apos;s after. There is no advertising or cross-site
-          tracking.
+          theme preference and a remembered email live in your browser alone. On the website, PostHog keeps an
+          identifier in a cookie and your browser&apos;s storage only if you choose Accept all; until you choose,
+          or if you choose Essential only, your visit is counted without one, and your browser remembers your choice.
+          Change it any time with Cookie settings at the foot of the website. In the hosted app, PostHog&apos;s cookie
+          is part of using the app: it holds a random identifier until you sign in, your account&apos;s after, and is
+          shared with the website. There is no advertising or cross-site tracking.
         </p>
       </Section>
 

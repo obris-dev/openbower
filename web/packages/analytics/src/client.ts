@@ -2,7 +2,7 @@
 
 import type { PostHog } from "posthog-js";
 
-import type { AnalyticsStart } from "./start";
+import { posthogOptions, type AnalyticsStart } from "./start";
 
 let start: AnalyticsStart | null = null;
 let instance: PostHog | null = null;
@@ -22,25 +22,21 @@ export async function getPostHog(): Promise<PostHog | null> {
   return loading;
 }
 
+/** Record the visitor's answer. Changing it resets the library between
+ * cookieless and stored capture, which drops every registered property,
+ * so the surface is registered again after it. */
+export async function answerConsent(granted: boolean): Promise<void> {
+  const posthog = await getPostHog();
+  if (!posthog || !start) return;
+  if (granted) posthog.opt_in_capturing();
+  else posthog.opt_out_capturing();
+  posthog.register({ surface: start.surface });
+}
+
 async function load(from: AnalyticsStart): Promise<PostHog | null> {
   try {
     const { default: posthog } = await import("posthog-js");
-    posthog.init(from.key, {
-      api_host: from.host,
-      ...(from.uiHost ? { ui_host: from.uiHost } : {}),
-      // Visitors count in trends and paths without a stored person; a
-      // person exists once the app identifies one.
-      person_profiles: "identified_only",
-      // The first load and every App Router navigation (a history
-      // change), counted by the library: the client loads once per page,
-      // so a Strict Mode double effect counts nothing twice.
-      capture_pageview: "history_change",
-      capture_pageleave: true,
-      // Recordings, heatmaps and the like follow the project's settings
-      // in PostHog; the app's text is masked in all of them.
-      mask_all_text: from.maskText,
-      mask_all_element_attributes: from.maskText,
-    });
+    posthog.init(from.key, posthogOptions(from));
     posthog.register({ surface: from.surface });
     instance = posthog;
     return posthog;

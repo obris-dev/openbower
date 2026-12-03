@@ -29,7 +29,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeHeadScript />
         <Providers>
           {children}
-          <div className="fixed bottom-6 right-6 z-50 rounded-full border border-ink/10 bg-paper shadow-lg dark:border-paper/15 dark:bg-ink">
+          {/* Steps aside while the cookie choice is open, below the width where
+              the banner's centred panel clears this corner. */}
+          <div className="fixed bottom-6 right-6 z-50 rounded-full border border-ink/10 bg-paper shadow-lg dark:border-paper/15 dark:bg-ink max-lg:[body:has(#cookie-choice-title)_&]:hidden">
             <ThemeToggle />
           </div>
         </Providers>
