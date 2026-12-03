@@ -27,6 +27,8 @@ dependencies = [
     # ships self-contained manylinux/musllinux wheels, so no system
     # librdkafka is needed in the image. The ingest bus producer + worker.
     "confluent-kafka>=2.11",
+    # Anonymous, opt-out usage telemetry (apps/core/telemetry).
+    "posthog>=7.19,<8",
 ]
 
 [dependency-groups]

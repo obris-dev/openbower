@@ -160,6 +160,7 @@ Join the waitlist at [openbower.ai](https://openbower.ai/).
 - [CHANGELOG.md](CHANGELOG.md): notable changes per release.
 - [DEPLOY.md](DEPLOY.md): the self-host footprint, service by service, and the environment it needs.
 - [SECURITY.md](SECURITY.md): reporting a vulnerability.
+- [TELEMETRY.md](apps/core/TELEMETRY.md): the pseudonymous usage telemetry a self-hosted install sends, and how to turn it off.
 - [AGENTS.md](AGENTS.md): the design conventions, plus the web workspace's own in [web/AGENTS.md](web/AGENTS.md).
 
 <!-- PLACEHOLDER: Community (Discussions, the pinned signals thread) once the repo is public. -->

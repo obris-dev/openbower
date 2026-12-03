@@ -15,6 +15,9 @@ from rest_framework.response import Response
 
 from common.views import ScopedView
 from openbower_schema.agents import AgentCatalog, AgentConfig, AgentsList, CatalogModel
+from telemetry.actions import track_action
+from telemetry.constants import TelemetryEvent
+from telemetry.events import AgentCreated
 
 from .models import Agent
 from .providers import catalog_entries
@@ -63,6 +66,7 @@ class AgentsView(_ScopedView):
             )
         except AgentsFull as e:
             raise ValidationError(str(e)) from e
+        track_action(request, TelemetryEvent.AGENT_CREATED, AgentCreated(provider=agent.provider))
         return Response(agent_wire(agent), status=201)
 
 
