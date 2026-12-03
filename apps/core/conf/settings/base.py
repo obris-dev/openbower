@@ -47,6 +47,7 @@ LOCAL_APPS = [
     "agents",
     "webhooks",
     "jobs",
+    "telemetry",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -311,6 +312,12 @@ except (OSError, UnicodeDecodeError):
 # operator config refuses at boot instead of truncating mid-URL.
 SUPPORT_FOLLOWUP_MAX_LENGTH = 128
 SUPPORT_FOLLOWUP = "check the API server's logs"
+# Usage telemetry (apps/core/TELEMETRY.md). The key is a PostHog project
+# key: write-only and public by design, so it ships here as the default
+# for every install. A self-hoster may point it at their own project, or
+# empty it (or set DO_NOT_TRACK=1) to send nothing.
+POSTHOG_API_KEY = os.environ.get("POSTHOG_API_KEY", "phc_orAcESRtwh4mp5EgBfa6Uy9mybKbJEK9Us3WNKUHT5bx")
+POSTHOG_HOST = os.environ.get("POSTHOG_HOST") or "https://us.i.posthog.com"
 # True everywhere but the hosted profile: the web shows the operator's
 # setup walkthrough (bower-admin, the config files) only on a deployment
 # its user can configure.

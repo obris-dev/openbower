@@ -435,3 +435,14 @@ live in a separate private repo.
   (`mark_rejected(key_id)`), never a retry, and the key serves again only
   once a person's `reconnect`, or `ensure` on their next feed, replaces
   it.
+- Telemetry (`apps/core/telemetry`, promised in `apps/core/TELEMETRY.md`)
+  leaves by one door, `TelemetryService.Global.capture`, which never
+  raises and sends nothing unless the install is self-hosted, keyed,
+  free of DO_NOT_TRACK and not turned off. An event carries counts,
+  kinds and the version, never content (a value, a prompt, a name, a
+  URL, a model or source name, an email); the heartbeat's keys are
+  pinned by `HeartbeatProps`, and a new one is added to TELEMETRY.md in
+  the same change. A person on a self-hosted install is only ever
+  `anonymous_user_id`'s keyed hash. Whether the BROWSER sends, and as
+  whom, is the server's answer (`GET /v1/telemetry/config`); hosted vs
+  self-hosted is `SELF_HOSTED`, never a variable of its own.

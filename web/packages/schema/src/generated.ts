@@ -126,6 +126,9 @@ export type SkippedCellWire = z.infer<typeof SkippedCellWireSchema>;
 export const SyncKeyReconnectedSchema = z.object({ "left_live_key_id": z.string().describe("The replaced key while it is still live (another member minted it, or its revoke failed)."), "left_live_user_id": z.string().describe("Who minted the key left live; empty when none was.") }).describe("`POST /v1/signals/reconnect`: the account's logs fill again from where\nthey stopped. The replaced key is revoked when the person reconnecting\nminted it and the revoke succeeds; otherwise it stays live in its\nminter's API keys list until they revoke it. A key still working is\nleft as it is, and both fields are empty.");
 export type SyncKeyReconnected = z.infer<typeof SyncKeyReconnectedSchema>;
 
+export const TelemetryDeploymentSchema = z.enum(["hosted","self_hosted"]).describe("Which kind of install an event came from, on every event. Hosted\nis our own deployment; anything else is self-hosted.");
+export type TelemetryDeployment = z.infer<typeof TelemetryDeploymentSchema>;
+
 export const WebhookAttemptWireSchema = z.object({ "created_at": z.string(), "duration_ms": z.number().int().default(0), "error": z.string().describe("What went wrong, in the user's words; empty on ok.").default(""), "http_status": z.union([z.number().int(), z.null()]).describe("The receiver's status code; null when no answer came.").default(null), "id": z.string(), "response_excerpt": z.string().max(1024).describe("The head of the receiver's answer, kept only when it was not a 2xx.").default(""), "status": z.enum(["ok","transient","rejected","blocked"]), "test": z.boolean().default(false), "type": z.enum(["ping","digest"]) }).describe("One POST and what it got back, whether or not a log keeps it:\nthe add form's test of a URL before the destination exists answers\nwith this alone. `id` is the `webhook-id` header the request\ncarried; `type` and `test` are the envelope's own.");
 export type WebhookAttemptWire = z.infer<typeof WebhookAttemptWireSchema>;
 
@@ -170,6 +173,9 @@ export type AgentSummary = z.infer<typeof AgentSummarySchema>;
 
 export const AgentsListSchema = z.object({ "items": z.array(z.lazy(() => AgentListItemSchema)) });
 export type AgentsList = z.infer<typeof AgentsListSchema>;
+
+export const AnalyticsConfigSchema = z.object({ "deployment": z.lazy(() => TelemetryDeploymentSchema), "distinct_id": z.string().describe("Who the events are from: the user's id on the hosted app; on a self-hosted install, a keyed hash of it that never leaves the install reversible.").default(""), "email": z.union([z.string(), z.null()]).describe("The user's email, hosted only.").default(null), "enabled": z.boolean(), "host": z.string().describe("Where events are sent.").default(""), "instance_id": z.union([z.string(), z.null()]).describe("The install's anonymous id, self-hosted only.").default(null), "key": z.string().describe("The PostHog project key (write-only, public).").default("") }).describe("GET /v1/telemetry/config: whether the signed-in browser sends usage\nanalytics, and as whom. Disabled, every other field is empty and the\nclient loads nothing.");
+export type AnalyticsConfig = z.infer<typeof AnalyticsConfigSchema>;
 
 export const ApiKeyMintedSchema = z.object({ "key": z.lazy(() => ApiKeyWireSchema), "token": z.string().describe("The bearer value a script sends as Authorization: Bearer; shown this once.") }).describe("The mint response: the ONE time the token is on the wire. No later\nread returns it; a lost token is replaced by minting another.");
 export type ApiKeyMinted = z.infer<typeof ApiKeyMintedSchema>;

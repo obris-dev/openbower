@@ -353,6 +353,10 @@ cmd_status() { compose ps; }
 cmd_logs() { compose logs -f "$@"; }
 cmd_dbshell() { compose exec db psql -U openbower openbower; }
 
+# This install's anonymous usage telemetry: status (the default), enable
+# or disable. What it sends is apps/core/TELEMETRY.md.
+cmd_telemetry() { run_manage telemetry "$@"; }
+
 
 # ---------------------------------------------------------------- version
 
@@ -1103,6 +1107,9 @@ cmd_install() {
     cmd_build
     cmd_shim
     [ -e "$PROVIDERS" ] || cmd_setup
+    # Tells us an install finished (anonymous; nothing when telemetry is
+    # off). Best-effort: an install never fails on it.
+    run_manage emit_install_completed >/dev/null 2>&1 || true
     cat <<SUMMARY
 
 ${GREEN}Your OpenBower is ready.${NC}
@@ -1120,6 +1127,9 @@ Operate it with ${CYAN}bower-admin${NC} (the one command this install puts on yo
   ${CYAN}bower-admin help${NC}        everything else
 
 Model and search vendors are yours to bring: $PROVIDERS and $TOOLS (each file explains its shape).
+
+OpenBower sends anonymous usage telemetry (counts, never your content) so we can see what to build.
+Turn it off any time: ${CYAN}bower-admin telemetry disable${NC} (or DO_NOT_TRACK=1). What it sends: apps/core/TELEMETRY.md
 SUMMARY
     [ -z "$PATH_HINT" ] || printf '%s\n\n' "${YELLOW}${PATH_HINT}${NC}"
 }
@@ -1148,6 +1158,8 @@ bower-admin: operate a self-hosted OpenBower
   providers            the source matrix (what each inference source serves, or why not)
   tools                the tool matrix (which vendor serves web search and finding contacts, and its readiness)
   dbshell              a psql shell on the database
+  telemetry [status|enable|disable]
+                       this install's anonymous usage telemetry (apps/core/TELEMETRY.md)
   help                 this
 
 Env:

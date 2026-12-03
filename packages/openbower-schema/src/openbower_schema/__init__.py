@@ -80,6 +80,7 @@ from .signals import (
     SignalLimits,
     SignalsCatalog,
 )
+from .telemetry import AnalyticsConfig, TelemetryDeployment
 from .webhooks import (
     WebhookAttemptWire,
     WebhookColumnConfigWire,
@@ -110,6 +111,7 @@ __all__ = [
     "AgentTools",
     "AgentsList",
     "AiColumn",
+    "AnalyticsConfig",
     "ApiKeyMinted",
     "ApiKeyWire",
     "ApiKeysList",
@@ -167,6 +169,7 @@ __all__ = [
     "SkippedCellWire",
     "SourceSummary",
     "SyncKeyReconnected",
+    "TelemetryDeployment",
     "WebhookAttemptWire",
     "WebhookColumn",
     "WebhookColumnConfigWire",

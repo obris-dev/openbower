@@ -330,6 +330,68 @@
       "title": "AiColumn",
       "type": "object"
     },
+    "AnalyticsConfig": {
+      "description": "GET /v1/telemetry/config: whether the signed-in browser sends usage\nanalytics, and as whom. Disabled, every other field is empty and the\nclient loads nothing.",
+      "properties": {
+        "deployment": {
+          "$ref": "#/$defs/TelemetryDeployment"
+        },
+        "distinct_id": {
+          "default": "",
+          "description": "Who the events are from: the user's id on the hosted app; on a self-hosted install, a keyed hash of it that never leaves the install reversible.",
+          "title": "Distinct Id",
+          "type": "string"
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The user's email, hosted only.",
+          "title": "Email"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "host": {
+          "default": "",
+          "description": "Where events are sent.",
+          "title": "Host",
+          "type": "string"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The install's anonymous id, self-hosted only.",
+          "title": "Instance Id"
+        },
+        "key": {
+          "default": "",
+          "description": "The PostHog project key (write-only, public).",
+          "title": "Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "deployment"
+      ],
+      "title": "AnalyticsConfig",
+      "type": "object"
+    },
     "ApiKeyMinted": {
       "description": "The mint response: the ONE time the token is on the wire. No later\nread returns it; a lost token is replaced by minting another.",
       "properties": {
@@ -2692,6 +2754,15 @@
       ],
       "title": "SyncKeyReconnected",
       "type": "object"
+    },
+    "TelemetryDeployment": {
+      "description": "Which kind of install an event came from, on every event. Hosted\nis our own deployment; anything else is self-hosted.",
+      "enum": [
+        "hosted",
+        "self_hosted"
+      ],
+      "title": "TelemetryDeployment",
+      "type": "string"
     },
     "WebhookAttemptWire": {
       "description": "One POST and what it got back, whether or not a log keeps it:\nthe add form's test of a URL before the destination exists answers\nwith this alone. `id` is the `webhook-id` header the request\ncarried; `type` and `test` are the envelope's own.",

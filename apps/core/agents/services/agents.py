@@ -7,6 +7,8 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import TYPE_CHECKING
 
+from django.db.models import Count
+
 from openbower_schema.agents import AgentConfig, AgentOutput
 
 from ..constants import MAX_AGENTS, AgentErrorCode
@@ -51,11 +53,31 @@ def _output_shape(outputs: Sequence[AgentOutput]) -> set[tuple[str, str]]:
     return {(output.key, output.type) for output in outputs}
 
 
+class AgentGlobal:
+    """Install-wide counts for the telemetry heartbeat: kinds and
+    numbers only, never a prompt, a model or a source's name."""
+
+    @staticmethod
+    def count_by_custody() -> dict[str, int]:
+        """Saved agents and per-column ones (a column's own prompt)."""
+        per_column = Agent.objects.filter(ephemeral=True).count()
+        saved = Agent.objects.filter(ephemeral=False).count()
+        return {"saved": saved, "per_column": per_column}
+
+    @staticmethod
+    def count_by_provider() -> dict[str, int]:
+        """Agents by the protocol their model speaks (the provider enum)."""
+        rows = Agent.objects.values("provider").annotate(n=Count("id"))
+        return {row["provider"]: row["n"] for row in rows}
+
+
 class AgentService:
     """Account-scoped: every method reads or writes within one account.
     The owner-stamping ops (create, create_ephemeral) take the owner as an
     explicit `owner_id` argument rather than the service carrying a user_id
     the account-scoped reads would ignore."""
+
+    Global = AgentGlobal
 
     def __init__(self, *, account_id: str) -> None:
         self.account_id = account_id
