@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" effective="October 16, 2026">
+    <LegalPage title="Privacy policy" effective="December 2, 2026">
       <Section title="1. Who this covers">
         <p>
           OpenBower is operated by Obris LLC (&quot;we&quot;). This policy covers the website at openbower.ai, the
@@ -18,9 +18,10 @@ export default function PrivacyPage() {
           (together, the &quot;Service&quot;).
         </p>
         <p>
-          A self-hosted install of OpenBower is your own. It runs on your machine, and we receive nothing from it
-          except the sign-in described below. Everything else it holds, your sheets, your keys, your results, stays
-          with you.
+          A self-hosted install of OpenBower is your own. It runs on your machine, and we receive from it only the
+          sign-in described below and pseudonymous usage counts sent by its server, which never include your content or
+          who you are and which you can turn off (the install&apos;s TELEMETRY.md lists them). Everything else it holds, your sheets,
+          your keys, your results, stays with you.
         </p>
       </Section>
 
@@ -42,6 +43,14 @@ export default function PrivacyPage() {
         <p>
           <strong>Operational records.</strong> Request logs with IP address, browser type and timestamps, kept to
           operate and secure the Service.
+        </p>
+        <p>
+          <strong>Usage.</strong> Which pages of the website and the hosted app you visit, how you move through them
+          (clicks, and where we turn them on, recordings and heatmaps of a visit, with the text on the hosted
+          app&apos;s pages hidden), and which features you use, such as creating a sheet or adding a column, through
+          PostHog. Once you sign in to the hosted app, this is tied to your account&apos;s identifier and email
+          address, your later visits to the website included, and never includes the text of your sheets, prompts or
+          results.
         </p>
         <p>
           <strong>Updates you ask for.</strong> The email address you give us to hear from us, and nothing else about
@@ -67,7 +76,8 @@ export default function PrivacyPage() {
 
       <Section title="5. Who else sees it">
         <p>
-          The infrastructure providers that host the Service and deliver its email, under contracts that limit them to
+          The infrastructure providers that host the Service, deliver its email and record its usage (PostHog), under
+          contracts that limit them to
           providing that service to us; and authorities when the law requires it. No one else.
         </p>
       </Section>
@@ -75,7 +85,9 @@ export default function PrivacyPage() {
       <Section title="6. Cookies">
         <p>
           The Service sets the cookies sign-in needs: a session cookie at auth.openbower.ai and one at the app. Your
-          theme preference and a remembered email live in your browser alone. There is no advertising or cross-site
+          theme preference and a remembered email live in your browser alone. PostHog keeps an identifier in a cookie
+          the website and the hosted app share, and in your browser&apos;s storage, to count visits and sessions: a
+          random one until you sign in, your account&apos;s after. There is no advertising or cross-site
           tracking.
         </p>
       </Section>
@@ -112,8 +124,8 @@ export default function PrivacyPage() {
 
       <Section title="11. Changes">
         <p>
-          When this policy changes, the date at the top changes with it. A change that matters to you is announced in
-          the app before it takes effect.
+          When this policy changes, the date at the top changes with it, and the policy as it stands is always on this
+          page.
         </p>
       </Section>
 

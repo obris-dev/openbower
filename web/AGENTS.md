@@ -211,6 +211,27 @@ violation shipped once and got caught).
   arrive without a workflow trigger by the append's rule; the receipt
   carries the rows made, and focus lands on the first.
 
+## Analytics
+
+- Browser usage analytics is PostHog through `@bower/analytics`, mounted
+  once per app in `providers.tsx` with its surface. A page sends only
+  when its BUILD carries `NEXT_PUBLIC_POSTHOG_KEY` (`analyticsStart`).
+  The repo carries no key: our hosted Workers set it in their Cloudflare
+  build settings, and a self-hoster who wants browser analytics sets
+  their own (DEPLOY.md). A self-hosted install's usage reaches us only
+  through core's server-side telemetry.
+- A person's actions are tracked by the SERVER (core's telemetry, after
+  the write commits), never with `track` from the app. `track` is for
+  what has no server of ours (`waitlist_signup` on the marketing site),
+  named in `ANALYTICS_EVENT`, with kinds and flags only.
+- The app identifies a person by id, with their email on the person
+  (the id the server's events use), and resets on sign-out. It masks
+  text and attributes in everything PostHog captures (autocapture,
+  and recordings or heatmaps when the project turns them on), since a
+  person's cells, prompts and names are what it would read. On the marketing
+  site, an element showing a person's own data carries
+  `NO_CAPTURE_CLASS`.
+
 ## Errors, status, and copy
 
 - Only a **400 or a 409** carries user copy and a classifiable code

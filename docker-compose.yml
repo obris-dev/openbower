@@ -569,6 +569,10 @@ services:
       # hub has none until its operator registers provider apps).
       NEXT_PUBLIC_AUTH_PROVIDERS: ${NEXT_PUBLIC_AUTH_PROVIDERS:-}
       NEXT_PUBLIC_APP_URL: http://localhost:3003
+      # Browser usage analytics: none unless the shell or the repo-root .env
+      # names a PostHog key, your own (DEPLOY.md); an empty host is PostHog US.
+      NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY:-}
+      NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-}
       # Server-side fetches cross the compose network instead; localhost
       # inside this container is this container. Read by @bower/api's
       # resolveApiBase (the app's SSR fetches) and the marketing session
@@ -589,6 +593,7 @@ services:
       - bower_node_modules:/web/node_modules
       - bower_app_node_modules:/web/apps/app/node_modules
       - bower_marketing_node_modules:/web/apps/marketing/node_modules
+      - bower_analytics_node_modules:/web/packages/analytics/node_modules
       - bower_api_node_modules:/web/packages/api/node_modules
       - bower_auth_node_modules:/web/packages/auth/node_modules
       - bower_schema_node_modules:/web/packages/schema/node_modules
@@ -644,6 +649,7 @@ volumes:
   bower_node_modules:
   bower_app_node_modules:
   bower_marketing_node_modules:
+  bower_analytics_node_modules:
   bower_api_node_modules:
   bower_auth_node_modules:
   bower_schema_node_modules:
