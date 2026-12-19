@@ -135,6 +135,16 @@ class CustomSignalTests(TestCase):
         resp = self._push(log_id, [{"score": "not a number"}], status=400)
         self.assertEqual(resp.json()["error"], IngestErrorCode.INGEST_INVALID)
 
+    def test_a_push_with_a_key_off_its_columns_lands_the_rest(self):
+        # FAILS if a stale key refuses a signal's push: the signal route
+        # shares the sheets push's rule.
+        log_id = self._create()["sheet"]["id"]
+        resp = self._push(log_id, [{"title": "first", "posted": "2026-12-01"}])
+        self.assertEqual(resp.json()["skipped_columns"], ["posted"])
+        self.assertEqual(
+            list(SheetRow.objects.filter(sheet_id=log_id).values_list("data", flat=True)), [{"title": "first"}]
+        )
+
     def test_a_push_it_has_no_room_for_is_refused_before_the_bus(self):
         log_id = self._create()["sheet"]["id"]
         Sheet.objects.filter(id=log_id).update(row_count=MAX_SHEET_ROWS)

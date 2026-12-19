@@ -1440,17 +1440,26 @@
           "description": "The push's idempotency key (caller-supplied, else a minted ULID).",
           "title": "Request Id",
           "type": "string"
+        },
+        "skipped_columns": {
+          "description": "Keys the push carried that match no column it may fill (deleted, never there, or filled by a workflow), each once, sorted. Their cells were skipped and the rows' other cells accepted; empty when every cell was placed.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Skipped Columns",
+          "type": "array"
         }
       },
       "required": [
         "request_id",
-        "accepted"
+        "accepted",
+        "skipped_columns"
       ],
       "title": "IngestAccepted",
       "type": "object"
     },
     "IngestColumn": {
-      "description": "One column of the push schema: the key a row dict keys on and the\nvalue's type. Only the columns a producer OWNS appear: a column the\nsystem fills is written with its own record of what filled it, and\na push writes rows alone, so such a column is absent here and its\nkey is refused on append.",
+      "description": "One column of the push schema: the key a row dict keys on and the\nvalue's type. Only the columns a producer OWNS appear: a column the\nsystem fills is written with its own record of what filled it, and\na push writes rows alone, so such a column is absent here, and a\ncell sent under its key is skipped and named in the receipt.",
       "properties": {
         "key": {
           "description": "Row data dicts key on this.",
@@ -1489,7 +1498,7 @@
       "type": "object"
     },
     "IngestSchema": {
-      "description": "The pushable row shape for POST /v1/sheets/{id}/ingest: a row's\ncells are keyed by these columns' keys, each value validated against\nthe column's type on append. A row is an envelope,\n{external_id?, cells}, or a plain map of cells; a row whose\nexternal_id the sheet already holds is skipped. These are the columns a\nproducer owns; the ones the system fills are not here and are\nrefused if sent, because their values arrive with the record of\nwhat filled them. A client builds a push off this without guessing\nkeys.",
+      "description": "The pushable row shape for POST /v1/sheets/{id}/ingest: a row's\ncells are keyed by these columns' keys, each value validated against\nthe column's type on append. A row is an envelope,\n{external_id?, cells}, or a plain map of cells; a row whose\nexternal_id the sheet already holds is skipped. These are the columns a\nproducer owns; the ones the system fills are not here, because their\nvalues arrive with the record of what filled them. A cell keyed to\nanything not here is skipped and named in the receipt\n(`skipped_columns`), and the row's other cells land. A client builds\na push off this without guessing keys.",
       "properties": {
         "columns": {
           "default": [],

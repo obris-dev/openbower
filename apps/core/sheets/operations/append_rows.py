@@ -27,18 +27,25 @@ lands the rows without the trigger, whichever door brought them: nothing
 is queued for them, and a person fills them. The flag is read under the
 lock the primitive takes, so a switch flipped mid-append decides the
 whole batch one way. A row naming an external_id the sheet already holds
-is skipped by the primitive under that same lock, and not counted."""
+is skipped by the primitive under that same lock, and not counted.
+
+Rows a sender mapped to column keys ahead of the append (PLACES_WHAT_FITS)
+land the cells the sheet can place and skip the rest: a column deleted, or
+its key claimed by a column a workflow fills, between the push's check and
+this append costs only that cell, never the batch."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 
 from ..constants import IngestErrorCode, RowSource, SheetKind
 from ..models import Sheet, SheetRow
+from ..placement import pushable_types, split_placeable
 from ..rows import IncomingRow
 from ..services.sheets import SheetService
 from ..services.workflow_reactions import WorkflowReactions
@@ -50,6 +57,15 @@ APPENDS_FROM: dict[SheetKind, frozenset[RowSource]] = {
     SheetKind.STANDARD: frozenset({RowSource.MANUAL, RowSource.PUSH, RowSource.IMPORT}),
     SheetKind.LOG: frozenset({RowSource.SIGNAL}),
 }
+
+
+# The sources whose cells a sender keyed before this append, against the
+# columns as they stood then. A person's rows and an import's are built
+# against the columns as they stand, so a stray key there is a bug and stays
+# loud (ColumnNotWritable).
+PLACES_WHAT_FITS: frozenset[RowSource] = frozenset({RowSource.PUSH, RowSource.SIGNAL})
+
+logger = logging.getLogger(__name__)
 
 
 class SheetNotAppendable(Exception):
@@ -118,8 +134,11 @@ class AppendRowsOperation:
         (require_appendable), and the sheet service's SheetNotFound /
         SheetFull as they are: each door answers them in its own voice."""
         require_appendable(self.target_sheet, source=self.source)
+        rows = self.rows
+        if self.source in PLACES_WHAT_FITS:
+            rows = _placeable_rows(self.target_sheet, rows)
         with transaction.atomic():
-            created = SheetService(account_id=self.account_id).add_rows(self.target_sheet, self.rows)
+            created = SheetService(account_id=self.account_id).add_rows(self.target_sheet, rows)
             arrived = [row for row in created if _holds_something(row)]
             if not arrived:
                 return AppendReport(created=created, queued=0)
@@ -132,6 +151,22 @@ class AppendRowsOperation:
                 return AppendReport(created=created, queued=0)
             queued = WorkflowReactions(account_id=self.account_id).trigger(self.target_sheet, arrived)
         return AppendReport(created=created, queued=queued)
+
+
+def _placeable_rows(target_sheet: Sheet, rows: list[IncomingRow]) -> list[IncomingRow]:
+    """Each row with only the cells the sheet can place now. A row left
+    with none still lands: its external_id and its place in the sheet
+    stand, and it arrives blank."""
+    pushable = pushable_types(target_sheet)
+    placeable: list[IncomingRow] = []
+    skipped: set[str] = set()
+    for row in rows:
+        placed, unplaced = split_placeable(pushable, row.cells)
+        skipped.update(unplaced)
+        placeable.append(replace(row, cells=placed))
+    if skipped:
+        logger.info("append to sheet %s skipped columns %s", target_sheet.id, sorted(skipped))
+    return placeable
 
 
 def _holds_something(row: SheetRow) -> bool:

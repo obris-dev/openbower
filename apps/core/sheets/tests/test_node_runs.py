@@ -127,24 +127,26 @@ class EnqueueTests(AutofillHarness):
             self.assertEqual(task.status, NodeRunStatus.READY)
             self.assertIsNotNone(task.last_state_change_at)
 
-    def test_a_push_carrying_a_recorded_column_is_dropped_whole(self) -> None:
+    def test_a_push_carrying_a_recorded_column_lands_without_that_cell(self) -> None:
         # A recorded column's value and its truth are written together
         # by the landing, and a push writes rows alone, so a value for
-        # one never arrives with a row. The view refuses it at the door;
-        # an event that reached the bus anyway is TERMINAL (it will
-        # never become valid), so it is dropped and recorded rather than
-        # redelivered forever. The batch is one unit: the blank row
-        # beside it lands nothing either. FAILS if the push stores the
-        # value, or if the event retries.
+        # one never arrives with a row. The push skips it at the door; an
+        # event that reached the bus with one anyway (the key became a
+        # workflow column's after the push was checked) skips that cell
+        # and lands the rest, so the column fills the row as it would any
+        # arrival. FAILS if the push stores the value, or if the event is
+        # dropped whole.
         sheet, _node_id, _ = self._ai_sheet()
         ai_key = next(c.key for c in sheet.columns if isinstance(c, AiColumn))
         before = {str(r.id) for r in SheetRow.objects.filter(sheet_id=str(sheet.id))}
         self.assertEqual(
             self._push(sheet, [{"company": "override.com", ai_key: "PINNED"}, {"company": "blank.com"}]),
-            "dropped",
+            "applied",
         )
-        self.assertEqual(self._new_row_ids(sheet, before), set())
-        self.assertFalse(self._null_run_tasks().exists())
+        new_ids = self._new_row_ids(sheet, before)
+        stored = SheetRow.objects.filter(id__in=new_ids).order_by("rank").values_list("data", flat=True)
+        self.assertEqual(list(stored), [{"company": "override.com"}, {"company": "blank.com"}])
+        self.assertEqual({str(task.row_id) for task in self._null_run_tasks()}, new_ids)
 
     def test_a_multi_column_agent_skips_a_row_every_column_was_attempted_on(self) -> None:
         # One node (an agent) owns TWO columns and answers both in one

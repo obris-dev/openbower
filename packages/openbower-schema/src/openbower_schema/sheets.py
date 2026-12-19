@@ -162,8 +162,8 @@ class IngestColumn(BaseModel):
     """One column of the push schema: the key a row dict keys on and the
     value's type. Only the columns a producer OWNS appear: a column the
     system fills is written with its own record of what filled it, and
-    a push writes rows alone, so such a column is absent here and its
-    key is refused on append."""
+    a push writes rows alone, so such a column is absent here, and a
+    cell sent under its key is skipped and named in the receipt."""
 
     key: str = Field(max_length=COLUMN_KEY_MAX_LENGTH, description="Row data dicts key on this.")
     label: str = Field(max_length=COLUMN_LABEL_MAX_LENGTH, description="Display label.")
@@ -180,10 +180,11 @@ class IngestSchema(BaseModel):
     the column's type on append. A row is an envelope,
     {external_id?, cells}, or a plain map of cells; a row whose
     external_id the sheet already holds is skipped. These are the columns a
-    producer owns; the ones the system fills are not here and are
-    refused if sent, because their values arrive with the record of
-    what filled them. A client builds a push off this without guessing
-    keys."""
+    producer owns; the ones the system fills are not here, because their
+    values arrive with the record of what filled them. A cell keyed to
+    anything not here is skipped and named in the receipt
+    (`skipped_columns`), and the row's other cells land. A client builds
+    a push off this without guessing keys."""
 
     columns: list[IngestColumn] = Field(
         default=[], description="Columns of the push schema, in display order; the ones a producer owns."
@@ -403,6 +404,11 @@ class IngestAccepted(BaseModel):
 
     request_id: str = Field(description="The push's idempotency key (caller-supplied, else a minted ULID).")
     accepted: int = Field(description="Number of rows accepted.")
+    skipped_columns: list[str] = Field(
+        description="Keys the push carried that match no column it may fill (deleted, never there, or filled by a "
+        "workflow), each once, sorted. Their cells were skipped and the rows' other cells accepted; empty when every "
+        "cell was placed."
+    )
 
 
 class ImportResult(BaseModel):
