@@ -182,8 +182,10 @@ class IngestSchema(BaseModel):
     external_id the sheet already holds is skipped. These are the columns a
     producer owns; the ones the system fills are not here and are
     refused if sent, because their values arrive with the record of
-    what filled them. A client builds a push off this without guessing
-    keys."""
+    what filled them. A cell keyed to no column at all (deleted, or never
+    there) is skipped and named in the receipt (`skipped_columns`), and
+    the row's other cells land. A client builds a push off this without
+    guessing keys."""
 
     columns: list[IngestColumn] = Field(
         default=[], description="Columns of the push schema, in display order; the ones a producer owns."
@@ -403,6 +405,10 @@ class IngestAccepted(BaseModel):
 
     request_id: str = Field(description="The push's idempotency key (caller-supplied, else a minted ULID).")
     accepted: int = Field(description="Number of rows accepted.")
+    skipped_columns: list[str] = Field(
+        description="Keys the push carried that no column holds (deleted, or never there), each once, sorted. "
+        "Their cells were skipped and the rows' other cells accepted; empty when every cell had a column."
+    )
 
 
 class ImportResult(BaseModel):

@@ -1440,11 +1440,20 @@
           "description": "The push's idempotency key (caller-supplied, else a minted ULID).",
           "title": "Request Id",
           "type": "string"
+        },
+        "skipped_columns": {
+          "description": "Keys the push carried that no column holds (deleted, or never there), each once, sorted. Their cells were skipped and the rows' other cells accepted; empty when every cell had a column.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Skipped Columns",
+          "type": "array"
         }
       },
       "required": [
         "request_id",
-        "accepted"
+        "accepted",
+        "skipped_columns"
       ],
       "title": "IngestAccepted",
       "type": "object"
@@ -1489,7 +1498,7 @@
       "type": "object"
     },
     "IngestSchema": {
-      "description": "The pushable row shape for POST /v1/sheets/{id}/ingest: a row's\ncells are keyed by these columns' keys, each value validated against\nthe column's type on append. A row is an envelope,\n{external_id?, cells}, or a plain map of cells; a row whose\nexternal_id the sheet already holds is skipped. These are the columns a\nproducer owns; the ones the system fills are not here and are\nrefused if sent, because their values arrive with the record of\nwhat filled them. A client builds a push off this without guessing\nkeys.",
+      "description": "The pushable row shape for POST /v1/sheets/{id}/ingest: a row's\ncells are keyed by these columns' keys, each value validated against\nthe column's type on append. A row is an envelope,\n{external_id?, cells}, or a plain map of cells; a row whose\nexternal_id the sheet already holds is skipped. These are the columns a\nproducer owns; the ones the system fills are not here and are\nrefused if sent, because their values arrive with the record of\nwhat filled them. A cell keyed to no column at all (deleted, or never\nthere) is skipped and named in the receipt (`skipped_columns`), and\nthe row's other cells land. A client builds a push off this without\nguessing keys.",
       "properties": {
         "columns": {
           "default": [],

@@ -89,6 +89,39 @@ class WebhookTokenTests(TestCase):
         handle_ingest_event(event)
         self.assertEqual(SheetRow.objects.filter(sheet_id=created["sheet"]["id"]).count(), 1)
 
+    def test_a_push_through_the_url_after_a_column_is_deleted_lands_the_rest(self):
+        # The sender's mapping outlives a column: added to the signal,
+        # pushed to, then deleted. FAILS if the next push through the URL
+        # is refused, if its other cells do not land, or if the deleted
+        # key is stored.
+        created = self._create()
+        signal_id = created["sheet"]["id"]
+        path = urlparse(created["webhook_url"]).path
+        added = self.client.post(
+            reverse("sheets_columns", kwargs={"id": signal_id}),
+            {"label": "Posted", "type": "text"},
+            content_type="application/json",
+        )
+        self.assertEqual(added.status_code, 200, added.content)
+        posted = next(column["key"] for column in added.json()["columns"] if column["label"] == "Posted")
+        mapping = {"title": "Acme mentioned", posted: "2026-12-01"}
+
+        def push() -> dict:
+            captured: list = []
+            with patch("sheets.ingest.accept.get_ingest_publisher", return_value=_Capture(captured)):
+                resp = self.sender.post(path, {"rows": [{"cells": mapping}]}, content_type="application/json")
+            self.assertEqual(resp.status_code, 202, resp.content)
+            for event in captured:
+                handle_ingest_event(event)
+            return resp.json()
+
+        self.assertEqual(push()["skipped_columns"], [])
+        deleted = self.client.delete(reverse("sheets_column_detail", kwargs={"id": signal_id, "key": posted}))
+        self.assertEqual(deleted.status_code, 200, deleted.content)
+        self.assertEqual(push()["skipped_columns"], [posted])
+        stored = SheetRow.objects.filter(sheet_id=signal_id).order_by("id").values_list("data", flat=True)
+        self.assertEqual(list(stored), [{"title": "Acme mentioned"}, {"title": "Acme mentioned"}])
+
     def test_a_push_stays_the_creators_after_another_member_rotates(self):
         # FAILS if the push carries the token's minter rather than the
         # signal's creator: here they are different people.
