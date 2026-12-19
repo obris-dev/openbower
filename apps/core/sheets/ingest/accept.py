@@ -65,12 +65,14 @@ def accept_push(
     # only place the producer can be answered.
     require_appendable(target_sheet, source=source)
     # Checked against the columns before acceptance: the append is async
-    # (202), so this is the only place a malformed value can reach the
-    # producer as something it can fix. The rows come back through the
-    # writers' transform, so the bus carries exactly what the append stores.
-    problems, typed = validate_ingest_rows(target_sheet, rows)
-    if problems:
-        raise PushInvalid(problems)
+    # (202), so this is the only place a malformed value, or a key the
+    # sheet no longer has, can reach the producer. The rows come back
+    # through the writers' transform, so the bus carries exactly what the
+    # append stores.
+    checked = validate_ingest_rows(target_sheet, rows)
+    if checked.problems:
+        raise PushInvalid(checked.problems)
+    typed = checked.rows
     # The append refuses a batch past the row cap whole, and off the bus no
     # one hears it, so a push that cannot fit is answered here. Advisory: the
     # append still decides, and a row whose external_id the sheet already
@@ -95,4 +97,4 @@ def accept_push(
     except IngestPublishError as e:
         logger.warning("ingest publish failed for sheet %s: %s", event.sheet_id, e)
         raise
-    return IngestAccepted(request_id=event.event_id, accepted=len(typed))
+    return IngestAccepted(request_id=event.event_id, accepted=len(typed), skipped_columns=checked.skipped_columns)

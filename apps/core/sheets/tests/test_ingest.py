@@ -20,7 +20,14 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from common.testing import TEST_IDENTITY, login_session
-from sheets.constants import MAX_INGEST_EVENT_ID_LENGTH, MAX_ROWS_PER_ADD, MAX_SHEET_ROWS, IngestErrorCode, SheetOrigin
+from sheets.constants import (
+    MAX_INGEST_EVENT_ID_LENGTH,
+    MAX_INGEST_PROBLEMS,
+    MAX_ROWS_PER_ADD,
+    MAX_SHEET_ROWS,
+    IngestErrorCode,
+    SheetOrigin,
+)
 from sheets.ingest import from_wire
 from sheets.models import Sheet
 from sheets.serializers import ingest_schema_wire
@@ -222,8 +229,9 @@ class IngestSessionTests(TestCase):
 
 class IngestValidationTests(TestCase):
     """The push is validated against the sheet's columns BEFORE the 202:
-    the async append can never answer the producer, so a bad value or an
-    unknown key is a 400 it can fix, not a silent store-as-sent."""
+    the async append can never answer the producer, so a bad value or a
+    workflow column's key is a 400 it can fix, not a silent store-as-sent,
+    and a key no column holds is skipped and named in the receipt."""
 
     def setUp(self) -> None:
         login_session(self.client)
@@ -273,12 +281,43 @@ class IngestValidationTests(TestCase):
         self.assertIn("score", resp.json()["detail"])
         self.assertEqual(captured, [])  # refused up front, never published
 
-    def test_an_unknown_column_is_refused(self):
+    def test_an_unknown_column_is_skipped_and_named_and_the_rest_lands(self):
+        # FAILS if one stale key refuses the push: a sender's mapping goes
+        # stale whenever a column is deleted, and the cells that still fit
+        # must land.
         captured: list = []
-        resp = self._push([{"mystery": "x"}], captured)
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("unknown column", resp.json()["detail"])
-        self.assertEqual(captured, [])  # refused up front, never published
+        resp = self._push([{"mystery": "x", "score": "7"}, {"mystery": "y"}], captured)
+        self.assertEqual(resp.status_code, 202, resp.content)
+        self.assertEqual(resp.json()["skipped_columns"], ["mystery"])
+        self.assertEqual([row.cells for row in captured[0].rows], [{"score": "7"}, {}])
+
+    def test_a_clean_push_names_no_skipped_columns(self):
+        resp = self._push([{"domain": "acme.com"}])
+        self.assertEqual(resp.json()["skipped_columns"], [])
+
+    def test_a_row_with_nothing_to_place_is_accepted_empty(self):
+        # Its external_id stands: a sender that fixes its mapping deletes
+        # the empty row and pushes again.
+        captured: list = []
+        resp = self._push([{"external_id": "r:1", "cells": {"zeta": "1", "alpha": "2"}}], captured)
+        self.assertEqual(resp.status_code, 202, resp.content)
+        self.assertEqual((resp.json()["accepted"], resp.json()["skipped_columns"]), (1, ["alpha", "zeta"]))
+        self.assertEqual((captured[0].rows[0].cells, captured[0].rows[0].external_id), ({}, "r:1"))
+
+    def test_every_skipped_key_is_named_past_the_problem_cap(self):
+        # FAILS if skipped keys share the problem cap: a long push would
+        # name only its first few.
+        rows = [{f"gone{index:02d}": "x"} for index in range(MAX_INGEST_PROBLEMS + 5)]
+        resp = self._push(rows)
+        self.assertEqual(resp.status_code, 202, resp.content)
+        self.assertEqual(len(resp.json()["skipped_columns"]), MAX_INGEST_PROBLEMS + 5)
+
+    def test_a_bad_value_still_refuses_a_push_that_also_skips(self):
+        captured: list = []
+        resp = self._push([{"mystery": "x"}, {"score": "banana"}], captured)
+        self.assertEqual((resp.status_code, resp.json()["error"]), (400, IngestErrorCode.INGEST_INVALID))
+        self.assertNotIn("mystery", resp.json()["detail"])
+        self.assertEqual(captured, [])
 
     def test_a_recorded_column_is_refused_whatever_its_value(self):
         # A column whose cells are recorded is not pushable at all: its

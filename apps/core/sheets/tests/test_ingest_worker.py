@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
@@ -20,9 +21,10 @@ from sheets.ingest import IngestEvent, IngestPublishError, from_wire, get_ingest
 from sheets.ingest.consumer import IngestConsumer, handle_ingest_event
 from sheets.ingest.publisher import KafkaIngestPublisher, LoggingIngestPublisher
 from sheets.ingest.topics import SHEET_ROWS_INGESTED, TOPICS
-from sheets.models import ProcessedIngestEvent
-from sheets.rows import rows_without_external_ids
-from sheets.services.sheets import SheetService
+from sheets.models import ProcessedIngestEvent, SheetRow
+from sheets.operations.append_rows import AppendRowsOperation
+from sheets.rows import IncomingRow, rows_without_external_ids
+from sheets.services.sheets import ColumnNotWritable, SheetService, SomeRows
 
 _ACCT = "01JQ" + "B" * 22
 _USER = "01JQ" + "A" * 22
@@ -92,6 +94,75 @@ class HandleIngestEventTests(TestCase):
         ev = _event(event_id="gone", sheet_id="01JQ" + "Z" * 22, rows=self._rows(1))
         self.assertEqual(handle_ingest_event(ev), "dropped")
         self.assertEqual(ProcessedIngestEvent.objects.filter(event_id="gone").count(), 1)
+
+
+class AppendPlacementTests(TestCase):
+    """Where an append puts each cell. A push is checked before its 202 and
+    appended later, off the bus, so the columns can change in between."""
+
+    def setUp(self) -> None:
+        self.svc = SheetService(account_id=_ACCT)
+        self.sheet_id = str(
+            self.svc.create(
+                owner_id="01US" + "A" * 22,
+                label="ingest target",
+                columns=[
+                    {"kind": "plain", "key": "domain", "label": "Domain", "type": "url"},
+                    {"key": "rank", "label": "Rank", "type": "number", "kind": "ai", "node_id": "01ND" + "A" * 22},
+                ],
+                origin=SheetOrigin.MANUAL,
+            ).id
+        )
+
+    def _stored(self) -> list[dict]:
+        return list(SheetRow.objects.filter(sheet_id=self.sheet_id).values_list("data", flat=True))
+
+    def _append(self, cells: dict, source: RowSource) -> None:
+        sheet = self.svc.get(self.sheet_id)
+        rows = rows_without_external_ids([cells])
+        AppendRowsOperation(account_id=_ACCT, target_sheet=sheet, rows=rows, source=source).run()
+
+    def test_a_column_deleted_after_the_check_leaves_no_stray_key(self):
+        # FAILS if the append stores a key no column holds.
+        event = _event(sheet_id=self.sheet_id, rows=[{"domain": "acme.com", "gone": "x"}])
+        self.assertEqual(handle_ingest_event(event), "applied")
+        self.assertEqual(self._stored(), [{"domain": "acme.com"}])
+
+    def test_a_key_a_workflow_now_fills_costs_only_its_cell(self):
+        # FAILS if ColumnNotWritable drops the whole event after its 202:
+        # the key was a plain column's when the push was checked.
+        event = _event(sheet_id=self.sheet_id, rows=[{"domain": "acme.com", "rank": "3"}])
+        self.assertEqual(handle_ingest_event(event), "applied")
+        self.assertEqual(self._stored(), [{"domain": "acme.com"}])
+
+    def test_a_persons_add_skips_a_key_no_column_holds(self):
+        # FAILS if a person's add stores a key the sheet does not have.
+        for source in (RowSource.MANUAL, RowSource.IMPORT):
+            with self.subTest(source=source):
+                SheetRow.objects.filter(sheet_id=self.sheet_id).delete()
+                self._append({"domain": "acme.com", "gone": "x"}, source)
+                self.assertEqual(self._stored(), [{"domain": "acme.com"}])
+
+    def test_a_persons_add_still_refuses_a_workflow_key(self):
+        # Answered by the append itself, so the misuse is refused, not
+        # skipped. FAILS if it lands without the cell.
+        for source in (RowSource.MANUAL, RowSource.IMPORT):
+            with self.subTest(source=source), self.assertRaises(ColumnNotWritable):
+                self._append({"domain": "acme.com", "rank": "3"}, source)
+        self.assertEqual(self._stored(), [])
+
+    def test_an_emptied_row_frees_its_id_once_deleted(self):
+        # The recovery for a row a stale mapping stored empty: delete it,
+        # fix the mapping, push again.
+        stale = IncomingRow(cells={"gone": "x"}, external_id="r:1")
+        handle_ingest_event(replace(_event(sheet_id=self.sheet_id), event_id="evt-1", rows=[stale]))
+        self.assertEqual(self._stored(), [{}])
+        sheet = self.svc.get(self.sheet_id)
+        row_id = str(SheetRow.objects.get(sheet_id=self.sheet_id).id)
+        self.svc.delete_rows(sheet, SomeRows(ids=(row_id,)))
+        fixed = IncomingRow(cells={"domain": "acme.com"}, external_id="r:1")
+        handle_ingest_event(replace(_event(sheet_id=self.sheet_id), event_id="evt-2", rows=[fixed]))
+        self.assertEqual(self._stored(), [{"domain": "acme.com"}])
 
 
 class EventCodecTests(TestCase):

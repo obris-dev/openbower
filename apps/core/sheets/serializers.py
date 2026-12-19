@@ -4,7 +4,7 @@ the schema package's models one-to-one (the web types against those)."""
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from rest_framework import serializers
@@ -14,7 +14,7 @@ from jobs.models import Job
 from openbower_schema.fills import CellRunResult
 from openbower_schema.fills import FillRunWire as WireFillRun
 from openbower_schema.runs import NodeRunWire as WireNodeRun
-from openbower_schema.sheets import CellStateWire, IngestColumn, WorkflowColumn
+from openbower_schema.sheets import CellStateWire, IngestColumn
 from openbower_schema.sheets import FolderSummary as WireFolderSummary
 from openbower_schema.sheets import IngestSchema as WireIngestSchema
 from openbower_schema.sheets import SheetDetail as WireSheetDetail
@@ -38,6 +38,7 @@ from .constants import (
     ColumnType,
 )
 from .models import Folder, NodeRun, Sheet, SheetRow
+from .placement import ColumnPlacement, pushable_columns
 from .rows import ENVELOPE_CELLS, ENVELOPE_EXTERNAL_ID, ENVELOPE_KEYS, IncomingRow, is_envelope
 from .services.workflows import WorkflowService
 
@@ -295,9 +296,7 @@ def ingest_schema_wire(target: Sheet) -> dict[str, Any]:
     producer that sent one would store a value no barrier ever
     completes for."""
     columns = [
-        IngestColumn(key=column.key, label=column.label, type=column.type)
-        for column in target.columns
-        if not isinstance(column, WorkflowColumn)
+        IngestColumn(key=column.key, label=column.label, type=column.type) for column in pushable_columns(target)
     ]
     return WireIngestSchema(columns=columns).model_dump()
 
@@ -363,49 +362,54 @@ def _unwrap_row(index: int, given: dict[str, Any]) -> tuple[list[str], IncomingR
     return problems, IncomingRow(cells=cells, external_id=external_id)
 
 
-def validate_ingest_rows(target: Sheet, rows: list[dict[str, Any]]) -> tuple[list[str], list[IncomingRow]]:
+@dataclass(frozen=True)
+class CheckedPush:
+    """A push checked against its sheet's columns."""
+
+    # One line per refusal (row index plus cause), at most
+    # MAX_INGEST_PROBLEMS; the push is refused whole when any.
+    problems: list[str]
+    # The rows to publish when nothing is refused, each cell through the
+    # writers' transform.
+    rows: list[IncomingRow]
+    # Every key the push carried that no column holds, once each, sorted.
+    # Gathered apart from the problems so the cap never hides one.
+    skipped_columns: list[str]
+
+
+def validate_ingest_rows(target: Sheet, rows: list[dict[str, Any]]) -> CheckedPush:
     """Validate a push against the sheet's columns BEFORE it is accepted,
     so a malformed push is refused up front (a 400 the producer can fix)
-    rather than stored as sent. Returns (problems, storable_rows): each
-    problem is one line (row index plus cause, an unknown key or a value
-    the column's type refuses), and when problems is EMPTY the storable
-    rows are what to publish, each carrying its sender's external_id
-    (blank for a row sent without one). A row is a plain map of cells, or
-    an envelope {external_id?, cells}; an external_id is non-blank and
-    bounded, and a push may repeat one (the append keeps the first). Cells
-    run through the SAME cells_for_storage the writers use (normalize to
-    the type's canonical form, then clamp), so the bus carries exactly
-    what add_rows will store on append. A blank value is 'not provided',
-    kept as-is; a workflow column's key is refused whatever its value, so
-    a producer leaves one out entirely. Capped at MAX_INGEST_PROBLEMS."""
+    rather than stored as sent. A row is a plain map of cells, or an
+    envelope {external_id?, cells}; an external_id is non-blank and
+    bounded, and a push may repeat one (the append keeps the first). A
+    cell keyed to no column (deleted, or never there) is skipped and
+    reported, and the row's other cells stand. A problem is a workflow
+    column's key, refused whatever its value, so a producer leaves one out
+    entirely, or a value the column's type refuses. Cells run through the
+    SAME cells_for_storage the writers use (normalize to the type's
+    canonical form, then clamp), so the bus carries exactly what add_rows
+    will store on append. A blank value is 'not provided', kept as-is."""
     from .services.sheets import cells_for_storage
 
-    types = {column.key: column.type for column in target.columns if not isinstance(column, WorkflowColumn)}
-    columns_to_record = {column.key for column in target.columns if isinstance(column, WorkflowColumn)}
+    placement = ColumnPlacement.of(target)
     problems: list[str] = []
     storable_rows: list[IncomingRow] = []
+    skipped: set[str] = set()
     for index, given in enumerate(rows):
         shape_problems, row = _unwrap_row(index, given)
         problems.extend(shape_problems)
-        storable, mismatches = cells_for_storage(types, row.cells, where="ingest")
+        placed = placement.place(row.cells)
+        skipped.update(placed.missing)
+        storable, mismatches = cells_for_storage(placement.pushable, placed.cells, where="ingest")
         storable_rows.append(replace(row, cells=storable))
-        # A workflow column EXISTS, so it is refused in its own words
-        # rather than as an unknown key: it is filled through its own
-        # path and takes no pushed value.
         problems.extend(
-            f"row {index}: column {key!r} is filled for you and takes no pushed value"
-            for key in row.cells
-            if key in columns_to_record
-        )
-        problems.extend(
-            f"row {index}: unknown column {key!r}"
-            for key in row.cells
-            if key not in types and key not in columns_to_record
+            f"row {index}: column {key!r} is filled for you and takes no pushed value" for key in placed.workflow
         )
         problems.extend(f"row {index}: {mismatch}" for mismatch in mismatches)
         if len(problems) >= MAX_INGEST_PROBLEMS:
-            return problems[:MAX_INGEST_PROBLEMS], storable_rows
-    return problems, storable_rows
+            break
+    return CheckedPush(problems=problems[:MAX_INGEST_PROBLEMS], rows=storable_rows, skipped_columns=sorted(skipped))
 
 
 def folder_wire(folder: Folder, *, sheet_count: int) -> dict[str, Any]:
