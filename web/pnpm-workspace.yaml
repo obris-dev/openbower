@@ -21,13 +21,21 @@ allowBuilds:
 # the patched line, and the Workers dev runtime pins the one before it.
 overrides:
   sharp: ">=0.35.5"
-  # Build and lint tooling (the OpenNext bundler, eslint) pins glob,
-  # minimatch and qs below their advisory fixes; each is lifted to the
-  # patched line without waiting on those packages.
+  # Build and lint tooling (the OpenNext bundler and its minifier,
+  # eslint, babel) pins these below their advisory fixes; each is lifted
+  # to the patched line of the same major without waiting on those
+  # packages.
+  "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1"
   "glob@>=9.0.0 <14.0.2": "^14.0.2"
-  "minimatch@>=3.0.0 <11.0.1": "^11.0.1"
+  "minimatch@>=3.0.0 <11.0.10": "^11.0.10"
   "qs@>=6.7.0 <6.16.1": "^6.16.1"
+  "semver@>=6.0.0 <6.3.2": "^6.3.2"
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"
+  "terser@>=5.0.0 <5.51.3": "^5.51.3"
   # The Workers dev runtime (miniflare, under wrangler and the OpenNext
   # adapter) pins an exact undici 7.29.1, short of the 7.30.1 fixes for
   # its TLS validation and denial-of-service advisories.
   "undici@>=7.0.0 <7.30.1": "^7.30.1"
+  # The same runtime pins ws short of the 8.23.0 fix for unbounded
+  # automatic pong responses.
+  "ws@>=8.0.0 <8.23.0": "^8.23.0"
