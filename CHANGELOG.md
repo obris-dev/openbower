@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.19](https://github.com/obris-dev/openbower/compare/v0.0.18...v0.0.19) (2026-12-20)
+
+
+### Bug fixes
+
+* **core:** lock Django at 6.1.4 for its security fixes ([#195](https://github.com/obris-dev/openbower/issues/195)) ([6eebcb0](https://github.com/obris-dev/openbower/commit/6eebcb016f9368755f9d0e4e1c8be71cb13d7f7c))
+* **web:** lift build tooling's transitive deps to their patched lines ([#196](https://github.com/obris-dev/openbower/issues/196)) ([c56cd0b](https://github.com/obris-dev/openbower/commit/c56cd0b8a85ef0dc8508460cada1b1886c3319cc))
+
 ## [0.0.18](https://github.com/obris-dev/openbower/compare/v0.0.17...v0.0.18) (2026-12-19)
 
 
